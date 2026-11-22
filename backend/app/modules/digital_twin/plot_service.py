@@ -1,0 +1,103 @@
+import uuid
+from typing import List
+from fastapi import HTTPException, status
+from sqlalchemy.orm import Session
+from app.database.models.farm import Farm, FarmField
+from app.database.models.user import User
+from app.modules.digital_twin.schemas import PlotCreate, PlotUpdate
+from app.modules.digital_twin.farm_service import FarmService
+
+class PlotService:
+    @staticmethod
+    def create_plot(db: Session, farm_id: uuid.UUID, user: User, plot_in: PlotCreate) -> FarmField:
+        """
+        Creates a new plot associated with a verified user-owned farm.
+        """
+        # Validates farm existence and ownership
+        farm = FarmService.get_farm_by_id(db, farm_id, user)
+
+        plot = FarmField(
+            id=uuid.uuid4(),
+            farm_id=farm.id,
+            name=plot_in.name,
+            area_acres=plot_in.area_acres,
+            soil_type=plot_in.soil_type or "Medium Black Clay Loam",
+            crop_type=plot_in.crop_type or "Maize",
+            crop_variety=plot_in.crop_variety,
+            planting_date=plot_in.planting_date,
+            expected_harvest_date=plot_in.expected_harvest_date,
+            soil_ph=plot_in.soil_ph,
+            nitrogen_ratio=plot_in.nitrogen_ratio,
+            phosphorus_ratio=plot_in.phosphorus_ratio,
+            potassium_ratio=plot_in.potassium_ratio,
+            irrigation_type=plot_in.irrigation_type or "Drip Irrigation",
+            irrigation_schedule=plot_in.irrigation_schedule,
+            soil_moisture_pct=plot_in.soil_moisture_pct,
+            polygon_coords=plot_in.polygon_coords,
+            status=plot_in.status or "ACTIVE"
+        )
+        db.add(plot)
+        db.commit()
+        db.refresh(plot)
+        return plot
+
+    @staticmethod
+    def get_farm_plots(db: Session, farm_id: uuid.UUID, user: User) -> List[FarmField]:
+        """
+        Retrieves all plots belonging to a verified user-owned farm.
+        """
+        farm = FarmService.get_farm_by_id(db, farm_id, user)
+        return (
+            db.query(FarmField)
+            .filter(FarmField.farm_id == farm.id)
+            .order_by(FarmField.created_at.asc())
+            .all()
+        )
+
+    @staticmethod
+    def get_plot_by_id(db: Session, plot_id: uuid.UUID, user: User) -> FarmField:
+        """
+        Retrieves a plot by ID, joining its parent farm to verify tenant ownership.
+        Raises 404 if plot does not exist, 403 if belonging to a different user.
+        """
+        plot = db.query(FarmField).filter(FarmField.id == plot_id).first()
+        if plot is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Plot with ID '{plot_id}' was not found"
+            )
+
+        # Verify parent farm ownership
+        farm = db.query(Farm).filter(Farm.id == plot.farm_id).first()
+        if farm is None or farm.user_id != user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have authorization to view or modify this plot"
+            )
+
+        return plot
+
+    @staticmethod
+    def update_plot(db: Session, plot_id: uuid.UUID, user: User, plot_in: PlotUpdate) -> FarmField:
+        """
+        Updates plot attributes with strict tenant isolation.
+        """
+        plot = PlotService.get_plot_by_id(db, plot_id, user)
+        update_data = plot_in.model_dump(exclude_unset=True)
+
+        for field, value in update_data.items():
+            setattr(plot, field, value)
+
+        db.commit()
+        db.refresh(plot)
+        return plot
+
+    @staticmethod
+    def delete_plot(db: Session, plot_id: uuid.UUID, user: User) -> None:
+        """
+        Deletes a plot record safely.
+        """
+        plot = PlotService.get_plot_by_id(db, plot_id, user)
+        db.delete(plot)
+        db.commit()
+

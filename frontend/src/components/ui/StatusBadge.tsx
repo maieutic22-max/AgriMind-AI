@@ -1,11 +1,20 @@
 import React from 'react';
 
 interface StatusBadgeProps {
-  status: 'connected' | 'disconnected' | 'loading' | 'demo';
+  status: 'connected' | 'disconnected' | 'loading' | 'demo' | 'live';
   label?: string;
 }
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, label }) => {
+  if (status === 'live') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-emerald-50 text-emerald-800 border border-emerald-300">
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+        {label || 'PostgreSQL Live'}
+      </span>
+    );
+  }
+
   if (status === 'connected') {
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
