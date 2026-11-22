@@ -540,7 +540,7 @@ def test_crop_specific_base_temperatures_and_water_stress():
     assert cotton_growth["thermal_parameters"]["base_temperature_c"] == 15.0
     assert wheat_growth["thermal_parameters"]["accumulated_gdd"] > cotton_growth["thermal_parameters"]["accumulated_gdd"]
 
-    # Rainfed vs Drip irrigation water stress attenuation
+    # Pure thermal GDD principle: accumulation is independent of irrigation water factor
     drip_growth = GrowthPredictionService.calculate_plot_growth(
         plot_id="m-1", plot_name="Maize Drip", crop_type="Maize", crop_variety="Standard",
         planting_date=p_date, latitude=20.0, longitude=74.0, irrigation_type="Drip Irrigation"
@@ -550,7 +550,7 @@ def test_crop_specific_base_temperatures_and_water_stress():
         planting_date=p_date, latitude=20.0, longitude=74.0, irrigation_type="Rainfed (Dryland)"
     )
 
-    assert drip_growth["thermal_parameters"]["accumulated_gdd"] > rainfed_growth["thermal_parameters"]["accumulated_gdd"]
+    assert drip_growth["thermal_parameters"]["accumulated_gdd"] == rainfed_growth["thermal_parameters"]["accumulated_gdd"]
 
 
 
