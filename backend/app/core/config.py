@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     DISEASE_API_URL: str = "http://localhost:5000/api/v1/diagnose"
     DISEASE_API_KEY: str = ""
     
+    # Member 4 - D28 Agricultural RAG Configuration
+    GROQ_API_KEY: str = ""
+    GROQ_MODEL: str = "qwen/qwen3.8-27b"
+    RAG_DOCS_DIR: str = str(ROOT_DIR / "ragdoc")
+    RAG_INDEX_DIR: str = str(BASE_DIR / "data" / "rag_index")
+    
     model_config = SettingsConfigDict(
         env_file=(
             str(ROOT_DIR / ".env"),
