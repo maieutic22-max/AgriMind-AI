@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { StatCard } from '../components/ui/StatCard';
 import { StatusBadge } from '../components/ui/StatusBadge';
-import { systemApi } from '../services/api';
-import { HealthResponse } from '../types';
+import { systemApi, farmApi } from '../services/api';
+import { HealthResponse, Farm } from '../types';
 import {
   Sprout,
   Compass,
@@ -15,19 +15,43 @@ import {
   Box,
   Bot,
   Tractor,
+  Layers,
+  Plus,
+  Sliders,
 } from 'lucide-react';
 
 export const DashboardPage: React.FC = () => {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [loadingHealth, setLoadingHealth] = useState(true);
 
+  // Authenticated farmer data state
+  const [farms, setFarms] = useState<Farm[]>([]);
+  const [loadingFarms, setLoadingFarms] = useState(true);
+
   useEffect(() => {
+    // Probe backend system health
     systemApi
       .getHealth()
       .then((data) => setHealth(data))
       .catch(() => setHealth(null))
       .finally(() => setLoadingHealth(false));
+
+    // Fetch user farms from PostgreSQL
+    farmApi
+      .getFarms()
+      .then((data) => setFarms(data))
+      .catch((err) => {
+        console.warn('Unable to load user farms from API', err);
+        setFarms([]);
+      })
+      .finally(() => setLoadingFarms(false));
   }, []);
+
+  // Compute aggregate farmer metrics
+  const totalFarmsCount = farms.length;
+  const totalAcreage = farms.reduce((acc, f) => acc + (Number(f.total_acres) || 0), 0);
+  const totalPlotsCount = farms.reduce((acc, f) => acc + (f.plots_count || 0), 0);
+  const primaryFarm = farms.length > 0 ? farms[0] : null;
 
   return (
     <div className="space-y-6">
@@ -38,23 +62,38 @@ export const DashboardPage: React.FC = () => {
             <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
               Kharif Season 2026
             </span>
-            <StatusBadge status="demo" />
+            <StatusBadge status={totalFarmsCount > 0 ? 'live' : 'demo'} />
           </div>
           <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight">
             Good afternoon, Balram 👋
           </h2>
           <p className="text-forest-200 text-xs md:text-sm mt-1 max-w-xl">
-            Green Valley Farm · 8.5 acres across 3 managed fields in Nashik District.
+            {loadingFarms ? (
+              'Synchronizing farm metadata from PostgreSQL...'
+            ) : primaryFarm ? (
+              `${primaryFarm.name} · ${primaryFarm.total_acres} acres across ${primaryFarm.plots_count} plots in ${primaryFarm.location_name}.`
+            ) : (
+              'Welcome to AgriMind AI! You have not configured any farm yet. Begin by setting up your field boundaries.'
+            )}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <Link
-            to="/digital-twin"
-            className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-forest-950 font-bold rounded-xl text-xs transition-colors flex items-center gap-1.5 shadow-sm"
-          >
-            <Box className="w-4 h-4" /> Open 3D Farm View
-          </Link>
+          {totalFarmsCount > 0 ? (
+            <Link
+              to="/digital-twin"
+              className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-forest-950 font-bold rounded-xl text-xs transition-colors flex items-center gap-1.5 shadow-sm"
+            >
+              <Box className="w-4 h-4" /> Open 3D Farm View
+            </Link>
+          ) : (
+            <Link
+              to="/farm-setup"
+              className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-forest-950 font-bold rounded-xl text-xs transition-colors flex items-center gap-1.5 shadow-sm"
+            >
+              <Plus className="w-4 h-4" /> Set Up First Farm
+            </Link>
+          )}
           <Link
             to="/ai-assistant"
             className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-semibold rounded-xl text-xs transition-colors flex items-center gap-1.5 border border-white/20"
@@ -104,23 +143,23 @@ export const DashboardPage: React.FC = () => {
       {/* Primary KPI Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Total Farm Area"
-          value="8.5 Acres"
-          subtitle="Across 3 demo plots"
+          title="Total Managed Land"
+          value={loadingFarms ? '...' : totalFarmsCount > 0 ? `${totalAcreage.toFixed(1)} Acres` : '0.0 Acres'}
+          subtitle={totalFarmsCount > 0 ? `${totalFarmsCount} Farm(s) in PostgreSQL` : 'No farms registered yet'}
           icon={<Compass className="w-5 h-5" />}
-          trend="+0.0 ac"
+          trend={totalFarmsCount > 0 ? `+${totalAcreage.toFixed(1)} ac` : 'Pending Setup'}
         />
         <StatCard
-          title="Active Crops"
-          value="3 Crops"
-          subtitle="Maize · Soybean · Paddy"
-          icon={<Sprout className="w-5 h-5" />}
-          trend="Vegetative"
+          title="Subdivided Plots"
+          value={loadingFarms ? '...' : totalFarmsCount > 0 ? `${totalPlotsCount} Field Plots` : '0 Plots'}
+          subtitle={totalFarmsCount > 0 ? 'Digital Twin geometry ready' : 'Configure in Farm Setup'}
+          icon={<Layers className="w-5 h-5" />}
+          trend={totalPlotsCount > 0 ? 'Active' : 'Unallocated'}
         />
         <StatCard
           title="Projected Net Profit"
           value="₹1,23,600"
-          subtitle="Est. Season Return (Demo)"
+          subtitle="Est. Season Return (Simulation)"
           icon={<DollarSign className="w-5 h-5" />}
           trend="+18.4%"
         />
@@ -129,7 +168,7 @@ export const DashboardPage: React.FC = () => {
           value="28°C · Clear"
           subtitle="Humidity: 64% · 0mm rain"
           icon={<CloudSun className="w-5 h-5" />}
-          trend="Nashik"
+          trend={primaryFarm ? primaryFarm.location_name.split(',')[0] : 'Nashik'}
         />
       </div>
 
@@ -144,11 +183,11 @@ export const DashboardPage: React.FC = () => {
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <Link
-                to="/digital-twin"
+                to="/what-if"
                 className="p-3 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/50 transition-all text-left group"
               >
                 <div className="p-2 rounded-lg bg-emerald-50 text-emerald-700 w-fit mb-2 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                  <Box className="w-4 h-4" />
+                  <Sliders className="w-4 h-4" />
                 </div>
                 <div className="text-xs font-bold text-slate-800">What-If Scenario</div>
                 <div className="text-[10px] text-slate-500 mt-0.5">Simulate crop swap</div>
@@ -177,14 +216,14 @@ export const DashboardPage: React.FC = () => {
               </Link>
 
               <Link
-                to="/ai-assistant"
-                className="p-3 rounded-xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50/50 transition-all text-left group"
+                to="/farm-setup"
+                className="p-3 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/50 transition-all text-left group"
               >
-                <div className="p-2 rounded-lg bg-teal-50 text-teal-700 w-fit mb-2 group-hover:bg-teal-600 group-hover:text-white transition-colors">
-                  <Bot className="w-4 h-4" />
+                <div className="p-2 rounded-lg bg-forest-50 text-forest-700 w-fit mb-2 group-hover:bg-forest-600 group-hover:text-white transition-colors">
+                  <Compass className="w-4 h-4" />
                 </div>
-                <div className="text-xs font-bold text-slate-800">Ask Farm AI</div>
-                <div className="text-[10px] text-slate-500 mt-0.5">Instant advisory</div>
+                <div className="text-xs font-bold text-slate-800">Configure Land</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Add plots & bounds</div>
               </Link>
             </div>
           </div>

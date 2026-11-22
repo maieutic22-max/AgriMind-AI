@@ -13,6 +13,7 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { FarmSetupPage } from './pages/FarmSetupPage';
 import { DigitalTwinPage } from './pages/DigitalTwinPage';
+import { WhatIfSimulatorPage } from './pages/WhatIfSimulatorPage';
 import { CropIntelligencePage } from './pages/CropIntelligencePage';
 import { FarmManagementPage } from './pages/FarmManagementPage';
 import { MarketplacePage } from './pages/MarketplacePage';
@@ -40,6 +41,8 @@ export const App: React.FC = () => {
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/farm-setup" element={<FarmSetupPage />} />
               <Route path="/digital-twin" element={<DigitalTwinPage />} />
+              <Route path="/what-if" element={<WhatIfSimulatorPage />} />
+              <Route path="/what-if-simulator" element={<Navigate to="/what-if" replace />} />
               <Route path="/crop-intelligence" element={<CropIntelligencePage />} />
               <Route path="/farm-management" element={<FarmManagementPage />} />
               <Route path="/marketplace" element={<MarketplacePage />} />
