@@ -776,7 +776,7 @@ def test_crop_specific_milestones_and_forecast_handling(user_a_headers):
     """
     farm_res = client.post(
         "/api/v1/farms",
-        json={"name": "Multi-Crop Test Field", "location_name": "Nagpur, MH", "total_acres": 20.0},
+        json={"name": "Multi-Crop Test Field", "location_name": "Nagpur, MH", "total_acres": 20.0, "latitude": 21.1458, "longitude": 79.0882},
         headers=user_a_headers,
     )
     farm_id = farm_res.json()["data"]["id"]
