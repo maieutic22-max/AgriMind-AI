@@ -11,6 +11,8 @@ logger = logging.getLogger("agrimind.database")
 engine = None
 SessionLocal = None
 _db_init_error = None
+_db_status_checked = False
+_db_is_available = False
 
 def _is_host_reachable(url_str: str, timeout: float = 1.0) -> Tuple[bool, str]:
     """Fast socket-level probe without DNS getaddrinfo delay."""
@@ -79,8 +81,8 @@ def check_database_connection() -> Tuple[bool, str]:
 def init_db() -> Tuple[bool, str]:
     """
     Safely creates all database tables for registered SQLAlchemy models
-    (User, FarmerProfile, Farm, FarmField) if they do not already exist.
-    Does not drop or delete existing data.
+    (User, FarmerProfile, Farm, FarmField, WhatIfScenario, and Member 3 financial models)
+    if they do not already exist. Does not drop or delete existing data.
     """
     global engine
     _get_or_create_engine()
@@ -90,16 +92,48 @@ def init_db() -> Tuple[bool, str]:
         from app.database.base import Base
         import app.database.models  # noqa: F401 - ensures models are registered
         Base.metadata.create_all(bind=engine)
+
+        # Idempotently verify and add agricultural columns to existing farm_fields table
+        migration_statements = [
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS crop_type VARCHAR(100) DEFAULT 'Maize'",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS crop_variety VARCHAR(100)",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS planting_date TIMESTAMP WITH TIME ZONE",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS expected_harvest_date TIMESTAMP WITH TIME ZONE",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS soil_ph NUMERIC(4, 2)",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS nitrogen_ratio NUMERIC(6, 2)",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS phosphorus_ratio NUMERIC(6, 2)",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS potassium_ratio NUMERIC(6, 2)",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS irrigation_type VARCHAR(100) DEFAULT 'Drip Irrigation'",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS irrigation_schedule VARCHAR(100)",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS soil_moisture_pct NUMERIC(5, 2)",
+        ]
+        with engine.connect() as conn:
+            for stmt in migration_statements:
+                try:
+                    conn.execute(text(stmt))
+                except Exception as col_err:
+                    logger.debug(f"Column verification notice: {col_err}")
+            conn.commit()
+
         return True, "Tables verified/created successfully"
     except Exception as exc:
         return False, f"Failed to create tables: {type(exc).__name__}: {str(exc)}"
 
 def get_db() -> Generator[Optional[Session], None, None]:
     """FastAPI dependency for database sessions. Returns None if DB not configured."""
+    global _db_status_checked, _db_is_available
     if SessionLocal is None:
         yield None
         return
-        
+
+    if not _db_status_checked:
+        _db_is_available, _ = check_database_connection()
+        _db_status_checked = True
+
+    if not _db_is_available:
+        yield None
+        return
+
     db = SessionLocal()
     try:
         yield db

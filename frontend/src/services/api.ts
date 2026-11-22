@@ -1,5 +1,16 @@
 import axios, { AxiosError } from 'axios';
-import { HealthResponse, SystemInfoResponse } from '../types';
+import {
+  HealthResponse,
+  SystemInfoResponse,
+  Farm,
+  Plot,
+  FarmCreateInput,
+  FarmUpdateInput,
+  PlotCreateInput,
+  FarmWeatherResponse,
+  CropGrowthPrediction,
+  PlotAgriculturalInput,
+} from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
 
@@ -57,5 +68,78 @@ export const authApi = {
   async register(data: { email: string; password: string; full_name: string; role?: string }) {
     const response = await apiClient.post('/auth/register', data);
     return response.data;
+  },
+};
+
+// Digital Twin & Farm Management API Services (Member 1)
+export const farmApi = {
+  async createFarm(data: FarmCreateInput): Promise<Farm> {
+    const res = await apiClient.post<{ data: Farm }>('/farms', data);
+    return res.data.data;
+  },
+
+  async getFarms(): Promise<Farm[]> {
+    const res = await apiClient.get<{ data: Farm[] }>('/farms');
+    return res.data.data;
+  },
+
+  async getFarmById(farmId: string): Promise<Farm> {
+    const res = await apiClient.get<{ data: Farm }>(`/farms/${farmId}`);
+    return res.data.data;
+  },
+
+  async updateFarm(farmId: string, data: FarmUpdateInput): Promise<Farm> {
+    const res = await apiClient.put<{ data: Farm }>(`/farms/${farmId}`, data);
+    return res.data.data;
+  },
+
+  async deleteFarm(farmId: string): Promise<{ message: string }> {
+    const res = await apiClient.delete<{ message: string }>(`/farms/${farmId}`);
+    return res.data;
+  },
+
+  async createPlot(farmId: string, data: PlotCreateInput): Promise<Plot> {
+    const res = await apiClient.post<{ data: Plot }>(`/farms/${farmId}/plots`, data);
+    return res.data.data;
+  },
+
+  async getPlots(farmId: string): Promise<Plot[]> {
+    const res = await apiClient.get<{ data: Plot[] }>(`/farms/${farmId}/plots`);
+    return res.data.data;
+  },
+
+  async getPlotById(plotId: string): Promise<Plot> {
+    const res = await apiClient.get<{ data: Plot }>(`/plots/${plotId}`);
+    return res.data.data;
+  },
+
+  async updatePlot(plotId: string, data: Partial<PlotCreateInput>): Promise<Plot> {
+    const res = await apiClient.put<{ data: Plot }>(`/plots/${plotId}`, data);
+    return res.data.data;
+  },
+
+  async deletePlot(plotId: string): Promise<{ message: string }> {
+    const res = await apiClient.delete<{ message: string }>(`/plots/${plotId}`);
+    return res.data;
+  },
+
+  async getFarmWeather(farmId: string): Promise<FarmWeatherResponse> {
+    const res = await apiClient.get<{ success: boolean; data: FarmWeatherResponse }>(`/farms/${farmId}/weather`);
+    return res.data.data;
+  },
+
+  async getPlotGrowth(plotId: string): Promise<CropGrowthPrediction> {
+    const res = await apiClient.get<{ success: boolean; data: CropGrowthPrediction }>(`/plots/${plotId}/growth`);
+    return res.data.data;
+  },
+
+  async getFarmGrowth(farmId: string): Promise<CropGrowthPrediction[]> {
+    const res = await apiClient.get<{ success: boolean; data: CropGrowthPrediction[] }>(`/farms/${farmId}/growth`);
+    return res.data.data;
+  },
+
+  async updatePlotAgriculture(plotId: string, data: PlotAgriculturalInput): Promise<Plot> {
+    const res = await apiClient.put<{ success: boolean; data: Plot }>(`/plots/${plotId}/agriculture`, data);
+    return res.data.data;
   },
 };

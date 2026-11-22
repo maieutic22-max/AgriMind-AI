@@ -59,16 +59,16 @@ The matrix below tracks all **34 Implementation Deliverables** assigned across t
 
 | Deliverable ID | Official Deliverable Name | UI Prototype Status | Backend Status | 3D Engine Status | Verification Status | Implementation Stage |
 | :-: | :--- | :--- | :--- | :--- | :--- | :---: |
-| **D01** | AI Farm Digital Twin | Prototype Available (CSS 2.5D) | Not Started | Not Started (Three.js pending) | Not Started | **Not Started** |
-| **D02** | Farm Creation & Field Config | Prototype Available | Not Started | N/A | Not Started | **Not Started** |
-| **D03** | 3D Farm Visualisation | Prototype Available (CSS 2.5D) | Not Started | Not Started (WebGL pending) | Not Started | **Not Started** |
-| **D04** | Interactive Field Management | Prototype Available | Not Started | N/A | Not Started | **Not Started** |
-| **D05** | Crop Growth Visualisation | Prototype Available (Static) | Not Started | Not Started (Assets pending) | Not Started | **Not Started** |
-| **D06** | Farm What-If Simulator | Prototype Available (Mock Math)| Not Started | Not Started | Not Started | **Not Started** |
-| **D07** | Farm Equipment Sharing & Rental | Prototype Available | Not Started | N/A | Not Started | **Not Started** |
-| **D08** | Farmer Dashboard & Analytics | Prototype Available | Not Started | N/A | Not Started | **Not Started** |
-| **D09** | Intelligent Crop Calendar | Prototype Available | Not Started | N/A | Not Started | **Not Started** |
-| **D10** | ML Prediction Integration | Prototype Available (Static) | Not Started | Not Started | Not Started | **Not Started** |
+| **D01** | AI Farm Digital Twin | Implemented (React + R3F) | Active (`/api/v1/farms`) | Active (Three.js WebGL) | Tested (Pytest + E2E) | **In Development** |
+| **D02** | Farm Creation & Field Config | Implemented (`FarmSetupPage`) | Active (`POST /farms`) | N/A | Tested (PostgreSQL live) | **Completed** |
+| **D03** | 3D Farm Visualisation | Implemented (`FarmScene`) | Active (`GET /farms/{id}`) | Active (OrbitControls) | Tested (WebGL canvas) | **In Development** |
+| **D04** | Interactive Field Management | Implemented (Plot Inspector) | Active (`/api/v1/plots`) | Active (R3F Raycasting) | Tested (CRUD + 403 checks)| **Completed** |
+| **D05** | Crop Growth Visualisation | Prototype Available (Static) | Not Started | Assets pending (GLTF) | Not Started | **Not Started** |
+| **D06** | Farm What-If Simulator | Implemented (Scenario Tool) | Baseline Math | Connected to 3D Plots | Tested (Interactive) | **In Development** |
+| **D07** | Farm Equipment Sharing & Rental | Prototype Available (`Marketplace`) | Not Started | N/A | Not Started | **Not Started** |
+| **D08** | Farmer Dashboard & Analytics | Implemented (`DashboardPage`) | Active (`farmApi.getFarms`) | N/A | Tested (Live PostgreSQL) | **In Development** |
+| **D09** | Intelligent Crop Calendar | Wireframed (`CalendarPage`) | Not Started | N/A | Not Started | **Not Started** |
+| **D10** | ML Prediction Integration | Contract Defined (`SHARED_API`) | Not Started | Overlay contract ready | Not Started | **Planned** |
 
 ### Module 2: Crop, Soil & Agricultural Intelligence (Member 2)
 

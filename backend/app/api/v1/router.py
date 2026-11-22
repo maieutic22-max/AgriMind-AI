@@ -2,9 +2,21 @@ from fastapi import APIRouter
 from app.api.v1.routes.health import router as health_router
 from app.api.v1.routes.system import router as system_router
 from app.api.v1.routes.auth import router as auth_router
+from app.modules.digital_twin.router import router as digital_twin_router
+from app.modules.digital_twin.scenario_routes import router as scenario_router
+from app.api.v1.routes.finance import router as finance_router
+from app.api.v1.routes.profitability import router as profitability_router
+from app.api.v1.routes.market import router as market_router
+from app.api.v1.routes.fpo import router as fpo_router
 
 api_v1_router = APIRouter()
 
 api_v1_router.include_router(health_router)
 api_v1_router.include_router(system_router)
 api_v1_router.include_router(auth_router)
+api_v1_router.include_router(digital_twin_router)
+api_v1_router.include_router(scenario_router)
+api_v1_router.include_router(finance_router)
+api_v1_router.include_router(profitability_router)
+api_v1_router.include_router(market_router)
+api_v1_router.include_router(fpo_router)
