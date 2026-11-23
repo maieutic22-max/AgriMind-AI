@@ -84,3 +84,7 @@ ml/models/*.bin
 ml/models/*.joblib
 !ml/datasets/.gitkeep
 !ml/models/.gitkeep
+
+# User Uploads and Media Storage
+backend/uploads/
+uploads/
