@@ -11,6 +11,7 @@ from app.api.v1.routes.fpo import router as fpo_router
 from app.api.v1.routes.assistant import router as assistant_router
 from app.api.v1.routes.rag import router as rag_router
 from app.api.v1.routes.equipment import router as equipment_router
+from app.api.v1.routes.crops import router as crops_router
 
 api_v1_router = APIRouter()
 
@@ -19,6 +20,7 @@ api_v1_router.include_router(system_router)
 api_v1_router.include_router(auth_router)
 api_v1_router.include_router(digital_twin_router)
 api_v1_router.include_router(scenario_router)
+api_v1_router.include_router(crops_router)
 api_v1_router.include_router(finance_router)
 api_v1_router.include_router(profitability_router)
 api_v1_router.include_router(market_router)

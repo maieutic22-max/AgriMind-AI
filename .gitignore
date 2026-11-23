@@ -76,7 +76,9 @@ coverage.xml
 *.swo
 
 # Large Model Weights and Datasets
+ml/datasets/**/*.csv
 ml/datasets/*.csv
+ml/datasets/experimental/
 ml/datasets/*.parquet
 ml/models/*.pt
 ml/models/*.onnx
