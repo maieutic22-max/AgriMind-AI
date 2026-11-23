@@ -46,6 +46,8 @@ export const App: React.FC = () => {
               <Route path="/crop-intelligence" element={<CropIntelligencePage />} />
               <Route path="/farm-management" element={<FarmManagementPage />} />
               <Route path="/marketplace" element={<MarketplacePage />} />
+              <Route path="/equipment-rental" element={<Navigate to="/marketplace" replace />} />
+              <Route path="/equipment" element={<Navigate to="/marketplace" replace />} />
               <Route path="/ai-assistant" element={<AIAssistantPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>

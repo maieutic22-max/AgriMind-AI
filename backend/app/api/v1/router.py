@@ -10,6 +10,7 @@ from app.api.v1.routes.market import router as market_router
 from app.api.v1.routes.fpo import router as fpo_router
 from app.api.v1.routes.assistant import router as assistant_router
 from app.api.v1.routes.rag import router as rag_router
+from app.api.v1.routes.equipment import router as equipment_router
 
 api_v1_router = APIRouter()
 
@@ -24,3 +25,4 @@ api_v1_router.include_router(market_router)
 api_v1_router.include_router(fpo_router)
 api_v1_router.include_router(assistant_router)
 api_v1_router.include_router(rag_router)
+api_v1_router.include_router(equipment_router)
