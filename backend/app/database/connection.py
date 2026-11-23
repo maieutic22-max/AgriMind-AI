@@ -106,6 +106,26 @@ def init_db() -> Tuple[bool, str]:
             "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS irrigation_type VARCHAR(100) DEFAULT 'Drip Irrigation'",
             "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS irrigation_schedule VARCHAR(100)",
             "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS soil_moisture_pct NUMERIC(5, 2)",
+            "ALTER TABLE equipment_bookings ADD COLUMN IF NOT EXISTS payment_status VARCHAR(50) DEFAULT 'PENDING_PAYMENT'",
+            """
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.tables
+                    WHERE table_name = 'equipment_rental_payments'
+                ) THEN
+                    UPDATE equipment_rental_payments
+                    SET transaction_reference = transaction_reference || '_dup_' || substr(id::text, 1, 8)
+                    WHERE id IN (
+                        SELECT id FROM (
+                            SELECT id, ROW_NUMBER() OVER (PARTITION BY transaction_reference ORDER BY created_at DESC) as rnum
+                            FROM equipment_rental_payments
+                        ) t WHERE t.rnum > 1
+                    );
+                END IF;
+            END $$;
+            """,
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_equipment_rental_payments_tx_ref ON equipment_rental_payments (transaction_reference)",
         ]
         with engine.connect() as conn:
             for stmt in migration_statements:

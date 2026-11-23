@@ -12,6 +12,12 @@ from app.database.models.fpo import (
     CollectiveTransaction,
 )
 from app.database.models.scenario import WhatIfScenario
+from app.database.models.equipment import (
+    Equipment,
+    EquipmentBooking,
+    OwnerPaymentProfile,
+    EquipmentRentalPayment,
+)
 
 __all__ = [
     "User",
@@ -31,4 +37,8 @@ __all__ = [
     "BuyerOffer",
     "CollectiveTransaction",
     "WhatIfScenario",
+    "Equipment",
+    "EquipmentBooking",
+    "OwnerPaymentProfile",
+    "EquipmentRentalPayment",
 ]

@@ -1,95 +1,143 @@
-import React from 'react';
-import { Tractor, MapPin } from 'lucide-react';
-import { StatusBadge } from '../components/ui/StatusBadge';
+import React, { useState, useEffect } from 'react';
+import {
+  Tractor,
+  CalendarCheck,
+  Briefcase,
+  Plus,
+} from 'lucide-react';
+import { EquipmentMarketplace } from '../modules/equipment/EquipmentMarketplace';
+import { FarmerBookingsView } from '../modules/equipment/FarmerBookingsView';
+import { OwnerDashboardView } from '../modules/equipment/OwnerDashboardView';
+import { ListingModal } from '../modules/equipment/ListingModal';
+import { equipmentApi } from '../services/equipmentApi';
 
 export const MarketplacePage: React.FC = () => {
-  const machinery = [
-    {
-      title: 'Mahindra 575 DI Tractor (45 HP)',
-      owner: 'Ramesh Patil',
-      location: 'Dindori, Nashik (4 km)',
-      rate: '₹800 / hour',
-      status: 'Available',
-    },
-    {
-      title: 'Rotavator Multi-Speed (6 Feet)',
-      owner: 'Kisan Cooperative Pool',
-      location: 'Panchavati (6 km)',
-      rate: '₹450 / hour',
-      status: 'Available',
-    },
-    {
-      title: 'Power Tiller & Ridge Maker',
-      owner: 'Sanjay Deshmukh',
-      location: 'Nashik Road (8 km)',
-      rate: '₹350 / hour',
-      status: 'Booked',
-    },
-  ];
+  const [activeTab, setActiveTab] = useState<'marketplace' | 'my-bookings' | 'owner-hub'>(
+    'marketplace'
+  );
+  const [isListingModalOpen, setIsListingModalOpen] = useState<boolean>(false);
+  const [pendingOwnerCount, setPendingOwnerCount] = useState<number>(0);
+  const [activeFarmerCount, setActiveFarmerCount] = useState<number>(0);
+
+  // Poll or refresh summary counts for badges
+  const loadBadgeCounts = async () => {
+    try {
+      const [ownerSummary, renterSummary] = await Promise.all([
+        equipmentApi.getOwnerDashboard(),
+        equipmentApi.getRenterDashboard(),
+      ]);
+      setPendingOwnerCount(ownerSummary.incoming_requests_pending);
+      setActiveFarmerCount(renterSummary.active_rentals + renterSummary.pending_requests);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    loadBadgeCounts();
+  }, [activeTab]);
 
   return (
     <div className="space-y-6">
+      {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-forest-700">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-700 bg-forest-50 px-2 py-0.5 rounded-md border border-forest-100">
               Module 1 & 3 · Peer-to-Peer Mechanization
             </span>
-            <StatusBadge status="demo" />
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+              Live Production
+            </span>
           </div>
-          <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
+          <h1 className="text-2xl font-black text-slate-900 tracking-tight mt-1">
             Farm Equipment Sharing & Rental Marketplace
-          </h2>
+          </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Search nearby machinery, inspect hourly rates, and schedule bookings to reduce individual capital costs.
+            Peer-to-peer machinery rental network. Search nearby tractors, harvesters, seed drills, and drones to reduce farm capital expenditures.
           </p>
         </div>
 
-        <button className="px-4 py-2 bg-forest-800 hover:bg-forest-900 text-white font-bold rounded-xl text-xs transition-colors w-fit">
-          ＋ List My Equipment
+        <button
+          onClick={() => setIsListingModalOpen(true)}
+          className="px-4 py-2.5 bg-forest-800 hover:bg-forest-900 text-white font-extrabold rounded-xl text-xs transition-all shadow-sm flex items-center gap-2 w-fit"
+        >
+          <Plus className="w-4 h-4" />
+          <span>List My Equipment</span>
         </button>
       </div>
 
-      {/* Machinery Listings Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {machinery.map((item, idx) => (
-          <div key={idx} className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="p-2 rounded-lg bg-forest-50 text-forest-700">
-                <Tractor className="w-5 h-5" />
-              </div>
-              <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  item.status === 'Available'
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'bg-slate-100 text-slate-500'
-                }`}
-              >
-                {item.status}
-              </span>
-            </div>
+      {/* Main Mode Navigation Tabs */}
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-px">
+        <button
+          onClick={() => setActiveTab('marketplace')}
+          className={`flex items-center gap-2 pb-3 px-4 text-xs font-extrabold border-b-2 transition-all ${
+            activeTab === 'marketplace'
+              ? 'border-forest-800 text-forest-900'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <Tractor className="w-4 h-4" />
+          <span>Find & Rent Machinery</span>
+        </button>
 
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">{item.title}</h3>
-              <p className="text-xs text-slate-500 mt-0.5">Owner: {item.owner}</p>
-            </div>
+        <button
+          onClick={() => setActiveTab('my-bookings')}
+          className={`flex items-center gap-2 pb-3 px-4 text-xs font-extrabold border-b-2 transition-all ${
+            activeTab === 'my-bookings'
+              ? 'border-forest-800 text-forest-900'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <CalendarCheck className="w-4 h-4" />
+          <span>My Rental Bookings</span>
+          {activeFarmerCount > 0 && (
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800">
+              {activeFarmerCount}
+            </span>
+          )}
+        </button>
 
-            <div className="pt-2 border-t border-slate-100 text-xs space-y-1">
-              <div className="flex items-center gap-1 text-slate-500 text-[11px]">
-                <MapPin className="w-3.5 h-3.5" /> {item.location}
-              </div>
-              <div className="font-extrabold text-forest-900 text-base">{item.rate}</div>
-            </div>
-
-            <button
-              disabled={item.status !== 'Available'}
-              className="w-full py-2 bg-forest-800 hover:bg-forest-900 disabled:bg-slate-100 disabled:text-slate-400 text-white text-xs font-bold rounded-xl transition-colors"
-            >
-              Request Booking
-            </button>
-          </div>
-        ))}
+        <button
+          onClick={() => setActiveTab('owner-hub')}
+          className={`flex items-center gap-2 pb-3 px-4 text-xs font-extrabold border-b-2 transition-all ${
+            activeTab === 'owner-hub'
+              ? 'border-forest-800 text-forest-900'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <Briefcase className="w-4 h-4" />
+          <span>Equipment Owner Hub</span>
+          {pendingOwnerCount > 0 && (
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-amber-500 text-white">
+              {pendingOwnerCount}
+            </span>
+          )}
+        </button>
       </div>
+
+      {/* Tab Panels */}
+      {activeTab === 'marketplace' && (
+        <EquipmentMarketplace
+          onOpenMyBookings={() => setActiveTab('my-bookings')}
+          onOpenOwnerHub={() => setActiveTab('owner-hub')}
+        />
+      )}
+
+      {activeTab === 'my-bookings' && (
+        <FarmerBookingsView onBrowseMarketplace={() => setActiveTab('marketplace')} />
+      )}
+
+      {activeTab === 'owner-hub' && <OwnerDashboardView />}
+
+      {/* Listing Modal Trigger */}
+      <ListingModal
+        isOpen={isListingModalOpen}
+        onClose={() => setIsListingModalOpen(false)}
+        onSuccess={() => {
+          loadBadgeCounts();
+        }}
+      />
     </div>
   );
 };
