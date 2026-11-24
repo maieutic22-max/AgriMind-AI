@@ -1,0 +1,782 @@
+{
+  "evaluated_at_utc": "2026-11-24T15:18:52.224901+00:00",
+  "selected_model": "XGBoost Regressor",
+  "benchmark_results": {
+    "Dummy Regressor (Baseline)": {
+      "fit_time_seconds": 0.49,
+      "train_metrics": {
+        "mae": 5.1991,
+        "rmse": 11.3968,
+        "r2": 0.0,
+        "mape_safe": 496.92
+      },
+      "val_metrics": {
+        "mae": 5.1493,
+        "rmse": 11.562,
+        "r2": -0.0005,
+        "mape_safe": 409.76
+      },
+      "test_metrics": {
+        "mae": 5.2121,
+        "rmse": 12.0036,
+        "r2": -0.001,
+        "mape_safe": 396.37
+      },
+      "test_residuals": {
+        "mean_residual": 0.3737,
+        "std_residual": 11.9978,
+        "p05": -3.8773,
+        "p25": -3.4711,
+        "median": -3.0189,
+        "p75": -1.4733,
+        "p95": 13.5182
+      },
+      "geographic_group_kfold": {
+        "mean_mae": 5.1993,
+        "std_mae": 0.2147,
+        "mean_rmse": 11.3781,
+        "std_rmse": 0.6221,
+        "mean_r2": -0.002,
+        "std_r2": 0.0026
+      }
+    },
+    "Ridge Regression": {
+      "fit_time_seconds": 0.05,
+      "train_metrics": {
+        "mae": 2.6008,
+        "rmse": 6.2166,
+        "r2": 0.7025,
+        "mape_safe": 192.37
+      },
+      "val_metrics": {
+        "mae": 2.8167,
+        "rmse": 6.3222,
+        "r2": 0.7008,
+        "mape_safe": 201.37
+      },
+      "test_metrics": {
+        "mae": 2.8457,
+        "rmse": 6.5397,
+        "r2": 0.7029,
+        "mape_safe": 193.66
+      },
+      "test_residuals": {
+        "mean_residual": 0.0769,
+        "std_residual": 6.5392,
+        "p05": -4.2408,
+        "p25": -1.8641,
+        "median": -0.7479,
+        "p75": 0.8572,
+        "p95": 6.6567
+      },
+      "geographic_group_kfold": {
+        "mean_mae": 2.3203,
+        "std_mae": 0.3095,
+        "mean_rmse": 6.5425,
+        "std_rmse": 1.0194,
+        "mean_r2": 0.6553,
+        "std_r2": 0.1169
+      }
+    },
+    "Random Forest Regressor": {
+      "fit_time_seconds": 1.75,
+      "train_metrics": {
+        "mae": 0.7875,
+        "rmse": 1.9598,
+        "r2": 0.9704,
+        "mape_safe": 72.93
+      },
+      "val_metrics": {
+        "mae": 1.1745,
+        "rmse": 3.2137,
+        "r2": 0.9227,
+        "mape_safe": 61.63
+      },
+      "test_metrics": {
+        "mae": 1.2919,
+        "rmse": 3.7358,
+        "r2": 0.903,
+        "mape_safe": 59.9
+      },
+      "test_residuals": {
+        "mean_residual": 0.5885,
+        "std_residual": 3.6891,
+        "p05": -1.2721,
+        "p25": -0.3214,
+        "median": 0.02,
+        "p75": 0.6031,
+        "p95": 4.1094
+      },
+      "geographic_group_kfold": {
+        "mean_mae": 2.1417,
+        "std_mae": 0.3007,
+        "mean_rmse": 6.4872,
+        "std_rmse": 1.1741,
+        "mean_r2": 0.6582,
+        "std_r2": 0.1297
+      }
+    },
+    "XGBoost Regressor": {
+      "fit_time_seconds": 0.69,
+      "train_metrics": {
+        "mae": 0.8649,
+        "rmse": 1.9394,
+        "r2": 0.971,
+        "mape_safe": 71.46
+      },
+      "val_metrics": {
+        "mae": 1.2139,
+        "rmse": 3.1446,
+        "r2": 0.926,
+        "mape_safe": 75.3
+      },
+      "test_metrics": {
+        "mae": 1.3204,
+        "rmse": 3.6762,
+        "r2": 0.9061,
+        "mape_safe": 72.01
+      },
+      "test_residuals": {
+        "mean_residual": 0.4501,
+        "std_residual": 3.6485,
+        "p05": -1.7942,
+        "p25": -0.483,
+        "median": -0.1284,
+        "p75": 0.4748,
+        "p95": 4.5698
+      },
+      "geographic_group_kfold": {
+        "mean_mae": 2.1127,
+        "std_mae": 0.2392,
+        "mean_rmse": 6.3902,
+        "std_rmse": 0.9983,
+        "mean_r2": 0.671,
+        "std_r2": 0.1144
+      }
+    }
+  },
+  "crop_wise_performance": {
+    "Arecanut": {
+      "samples": 16,
+      "actual_mean_yield": 2.988,
+      "predicted_mean_yield": 2.364,
+      "mae": 2.207,
+      "rmse": 3.108,
+      "r2": -0.0231
+    },
+    "Arhar (Pigeon Pea)": {
+      "samples": 56,
+      "actual_mean_yield": 0.977,
+      "predicted_mean_yield": 1.218,
+      "mae": 0.38,
+      "rmse": 0.541,
+      "r2": -0.772
+    },
+    "Bajra (Pearl Millet)": {
+      "samples": 57,
+      "actual_mean_yield": 2.032,
+      "predicted_mean_yield": 2.228,
+      "mae": 0.771,
+      "rmse": 1.24,
+      "r2": 0.8396
+    },
+    "Banana": {
+      "samples": 23,
+      "actual_mean_yield": 38.931,
+      "predicted_mean_yield": 26.761,
+      "mae": 13.16,
+      "rmse": 24.919,
+      "r2": 0.2351
+    },
+    "Barley": {
+      "samples": 29,
+      "actual_mean_yield": 1.882,
+      "predicted_mean_yield": 1.35,
+      "mae": 0.673,
+      "rmse": 0.961,
+      "r2": 0.2302
+    },
+    "Black pepper": {
+      "samples": 15,
+      "actual_mean_yield": 0.828,
+      "predicted_mean_yield": 1.392,
+      "mae": 0.992,
+      "rmse": 1.059,
+      "r2": -1.6127
+    },
+    "Cardamom": {
+      "samples": 6,
+      "actual_mean_yield": 0.088,
+      "predicted_mean_yield": 1.384,
+      "mae": 1.296,
+      "rmse": 1.298,
+      "r2": -4238.0432
+    },
+    "Cashewnut": {
+      "samples": 16,
+      "actual_mean_yield": 0.693,
+      "predicted_mean_yield": 1.183,
+      "mae": 0.798,
+      "rmse": 0.889,
+      "r2": -2.7008
+    },
+    "Castor Seed": {
+      "samples": 33,
+      "actual_mean_yield": 0.737,
+      "predicted_mean_yield": 1.142,
+      "mae": 0.483,
+      "rmse": 0.568,
+      "r2": -1.1966
+    },
+    "Coriander": {
+      "samples": 25,
+      "actual_mean_yield": 1.219,
+      "predicted_mean_yield": 1.333,
+      "mae": 0.526,
+      "rmse": 0.763,
+      "r2": 0.5423
+    },
+    "Cotton": {
+      "samples": 47,
+      "actual_mean_yield": 1.928,
+      "predicted_mean_yield": 1.579,
+      "mae": 0.965,
+      "rmse": 1.205,
+      "r2": -0.077
+    },
+    "Cowpea(Lobia)": {
+      "samples": 31,
+      "actual_mean_yield": 0.875,
+      "predicted_mean_yield": 1.209,
+      "mae": 0.604,
+      "rmse": 0.674,
+      "r2": -0.8413
+    },
+    "Dry Chillies": {
+      "samples": 39,
+      "actual_mean_yield": 3.907,
+      "predicted_mean_yield": 2.162,
+      "mae": 2.321,
+      "rmse": 3.858,
+      "r2": 0.1948
+    },
+    "Garlic": {
+      "samples": 28,
+      "actual_mean_yield": 5.119,
+      "predicted_mean_yield": 3.632,
+      "mae": 2.046,
+      "rmse": 2.696,
+      "r2": 0.2433
+    },
+    "Ginger": {
+      "samples": 35,
+      "actual_mean_yield": 7.588,
+      "predicted_mean_yield": 6.754,
+      "mae": 3.278,
+      "rmse": 4.317,
+      "r2": 0.2371
+    },
+    "Gram (Chickpea)": {
+      "samples": 49,
+      "actual_mean_yield": 1.035,
+      "predicted_mean_yield": 1.26,
+      "mae": 0.369,
+      "rmse": 0.589,
+      "r2": -1.4856
+    },
+    "Groundnut": {
+      "samples": 79,
+      "actual_mean_yield": 1.76,
+      "predicted_mean_yield": 1.314,
+      "mae": 0.631,
+      "rmse": 0.814,
+      "r2": -0.2063
+    },
+    "Guar seed": {
+      "samples": 8,
+      "actual_mean_yield": 0.827,
+      "predicted_mean_yield": 1.461,
+      "mae": 0.634,
+      "rmse": 0.863,
+      "r2": -42.4907
+    },
+    "Horse-gram": {
+      "samples": 44,
+      "actual_mean_yield": 0.617,
+      "predicted_mean_yield": 0.903,
+      "mae": 0.322,
+      "rmse": 0.392,
+      "r2": -1.5478
+    },
+    "Jowar (Sorghum)": {
+      "samples": 53,
+      "actual_mean_yield": 1.143,
+      "predicted_mean_yield": 1.341,
+      "mae": 0.437,
+      "rmse": 0.637,
+      "r2": -0.523
+    },
+    "Jute": {
+      "samples": 16,
+      "actual_mean_yield": 8.852,
+      "predicted_mean_yield": 7.669,
+      "mae": 3.796,
+      "rmse": 4.647,
+      "r2": 0.4969
+    },
+    "Khesari": {
+      "samples": 8,
+      "actual_mean_yield": 0.718,
+      "predicted_mean_yield": 1.049,
+      "mae": 0.331,
+      "rmse": 0.351,
+      "r2": -2.0286
+    },
+    "Linseed": {
+      "samples": 28,
+      "actual_mean_yield": 0.622,
+      "predicted_mean_yield": 0.944,
+      "mae": 0.39,
+      "rmse": 0.442,
+      "r2": -1.6565
+    },
+    "Maize": {
+      "samples": 103,
+      "actual_mean_yield": 2.928,
+      "predicted_mean_yield": 2.4,
+      "mae": 0.921,
+      "rmse": 1.389,
+      "r2": 0.1795
+    },
+    "Masoor": {
+      "samples": 37,
+      "actual_mean_yield": 0.831,
+      "predicted_mean_yield": 1.037,
+      "mae": 0.307,
+      "rmse": 0.372,
+      "r2": -1.7014
+    },
+    "Mesta": {
+      "samples": 20,
+      "actual_mean_yield": 5.081,
+      "predicted_mean_yield": 5.487,
+      "mae": 2.559,
+      "rmse": 3.027,
+      "r2": 0.3309
+    },
+    "Moong": {
+      "samples": 84,
+      "actual_mean_yield": 0.65,
+      "predicted_mean_yield": 0.862,
+      "mae": 0.294,
+      "rmse": 0.372,
+      "r2": -1.3786
+    },
+    "Moth": {
+      "samples": 11,
+      "actual_mean_yield": 0.531,
+      "predicted_mean_yield": 1.064,
+      "mae": 0.533,
+      "rmse": 0.639,
+      "r2": -8.4355
+    },
+    "Niger Seed": {
+      "samples": 21,
+      "actual_mean_yield": 0.391,
+      "predicted_mean_yield": 1.049,
+      "mae": 0.658,
+      "rmse": 0.721,
+      "r2": -7.3242
+    },
+    "Oilseeds total": {
+      "samples": 4,
+      "actual_mean_yield": 4.022,
+      "predicted_mean_yield": 1.22,
+      "mae": 2.802,
+      "rmse": 3.978,
+      "r2": -0.9533
+    },
+    "Onion": {
+      "samples": 52,
+      "actual_mean_yield": 12.938,
+      "predicted_mean_yield": 11.411,
+      "mae": 4.013,
+      "rmse": 4.711,
+      "r2": 0.6931
+    },
+    "Other Cereals": {
+      "samples": 28,
+      "actual_mean_yield": 1.024,
+      "predicted_mean_yield": 1.103,
+      "mae": 0.522,
+      "rmse": 0.873,
+      "r2": -0.1392
+    },
+    "Other Kharif Pulses": {
+      "samples": 42,
+      "actual_mean_yield": 0.859,
+      "predicted_mean_yield": 1.159,
+      "mae": 0.439,
+      "rmse": 0.647,
+      "r2": -2.1096
+    },
+    "Other Oilseeds": {
+      "samples": 27,
+      "actual_mean_yield": 2.009,
+      "predicted_mean_yield": 1.662,
+      "mae": 1.403,
+      "rmse": 3.243,
+      "r2": 0.374
+    },
+    "Other Rabi Pulses": {
+      "samples": 44,
+      "actual_mean_yield": 1.008,
+      "predicted_mean_yield": 1.118,
+      "mae": 0.493,
+      "rmse": 0.793,
+      "r2": -0.1508
+    },
+    "Other Summer Pulses": {
+      "samples": 5,
+      "actual_mean_yield": 0.679,
+      "predicted_mean_yield": 1.388,
+      "mae": 0.709,
+      "rmse": 0.718,
+      "r2": -10.6995
+    },
+    "Peas & beans (Pulses)": {
+      "samples": 43,
+      "actual_mean_yield": 1.753,
+      "predicted_mean_yield": 1.119,
+      "mae": 0.884,
+      "rmse": 2.276,
+      "r2": 0.0667
+    },
+    "Potato": {
+      "samples": 70,
+      "actual_mean_yield": 12.682,
+      "predicted_mean_yield": 11.889,
+      "mae": 3.05,
+      "rmse": 3.944,
+      "r2": 0.6682
+    },
+    "Ragi (Finger Millet)": {
+      "samples": 54,
+      "actual_mean_yield": 1.388,
+      "predicted_mean_yield": 1.338,
+      "mae": 0.497,
+      "rmse": 0.719,
+      "r2": 0.2417
+    },
+    "Rapeseed & Mustard": {
+      "samples": 54,
+      "actual_mean_yield": 0.869,
+      "predicted_mean_yield": 1.116,
+      "mae": 0.385,
+      "rmse": 0.5,
+      "r2": -0.0249
+    },
+    "Rice": {
+      "samples": 124,
+      "actual_mean_yield": 2.582,
+      "predicted_mean_yield": 2.069,
+      "mae": 0.637,
+      "rmse": 0.755,
+      "r2": 0.0057
+    },
+    "Safflower": {
+      "samples": 19,
+      "actual_mean_yield": 0.557,
+      "predicted_mean_yield": 1.086,
+      "mae": 0.529,
+      "rmse": 0.594,
+      "r2": -5.2915
+    },
+    "Sannhamp": {
+      "samples": 12,
+      "actual_mean_yield": 1.503,
+      "predicted_mean_yield": 1.437,
+      "mae": 1.392,
+      "rmse": 1.811,
+      "r2": 0.0204
+    },
+    "Sesamum": {
+      "samples": 77,
+      "actual_mean_yield": 0.534,
+      "predicted_mean_yield": 0.848,
+      "mae": 0.363,
+      "rmse": 0.493,
+      "r2": -2.6817
+    },
+    "Small Millets": {
+      "samples": 56,
+      "actual_mean_yield": 0.936,
+      "predicted_mean_yield": 1.22,
+      "mae": 0.394,
+      "rmse": 0.582,
+      "r2": -1.6761
+    },
+    "Soyabean": {
+      "samples": 43,
+      "actual_mean_yield": 1.199,
+      "predicted_mean_yield": 1.107,
+      "mae": 0.298,
+      "rmse": 0.397,
+      "r2": 0.0039
+    },
+    "Sugarcane": {
+      "samples": 53,
+      "actual_mean_yield": 59.837,
+      "predicted_mean_yield": 54.951,
+      "mae": 8.455,
+      "rmse": 11.367,
+      "r2": 0.8629
+    },
+    "Sunflower": {
+      "samples": 53,
+      "actual_mean_yield": 1.046,
+      "predicted_mean_yield": 1.248,
+      "mae": 0.447,
+      "rmse": 0.595,
+      "r2": -0.3462
+    },
+    "Sweet potato": {
+      "samples": 33,
+      "actual_mean_yield": 11.405,
+      "predicted_mean_yield": 9.623,
+      "mae": 3.755,
+      "rmse": 4.855,
+      "r2": 0.3445
+    },
+    "Tapioca": {
+      "samples": 22,
+      "actual_mean_yield": 19.701,
+      "predicted_mean_yield": 17.93,
+      "mae": 3.095,
+      "rmse": 4.175,
+      "r2": 0.8616
+    },
+    "Tobacco": {
+      "samples": 39,
+      "actual_mean_yield": 1.96,
+      "predicted_mean_yield": 1.954,
+      "mae": 0.723,
+      "rmse": 1.13,
+      "r2": 0.3512
+    },
+    "Turmeric": {
+      "samples": 35,
+      "actual_mean_yield": 5.03,
+      "predicted_mean_yield": 3.399,
+      "mae": 2.493,
+      "rmse": 4.563,
+      "r2": 0.1702
+    },
+    "Urad": {
+      "samples": 86,
+      "actual_mean_yield": 0.731,
+      "predicted_mean_yield": 0.942,
+      "mae": 0.326,
+      "rmse": 0.401,
+      "r2": -0.8446
+    },
+    "Wheat": {
+      "samples": 52,
+      "actual_mean_yield": 2.271,
+      "predicted_mean_yield": 1.828,
+      "mae": 0.761,
+      "rmse": 0.975,
+      "r2": 0.278
+    }
+  },
+  "state_wise_performance": {
+    "Andhra Pradesh": {
+      "samples": 127,
+      "mae": 2.6,
+      "rmse": 9.593,
+      "r2": 0.6501
+    },
+    "Arunachal Pradesh": {
+      "samples": 48,
+      "mae": 0.445,
+      "rmse": 0.685,
+      "r2": 0.9782
+    },
+    "Assam": {
+      "samples": 66,
+      "mae": 0.731,
+      "rmse": 1.356,
+      "r2": 0.9621
+    },
+    "Bihar": {
+      "samples": 85,
+      "mae": 1.173,
+      "rmse": 2.248,
+      "r2": 0.9488
+    },
+    "Chhattisgarh": {
+      "samples": 90,
+      "mae": 0.804,
+      "rmse": 1.559,
+      "r2": 0.7866
+    },
+    "Delhi": {
+      "samples": 15,
+      "mae": 0.659,
+      "rmse": 0.967,
+      "r2": 0.4004
+    },
+    "Goa": {
+      "samples": 25,
+      "mae": 2.688,
+      "rmse": 5.56,
+      "r2": 0.8559
+    },
+    "Gujarat": {
+      "samples": 80,
+      "mae": 1.656,
+      "rmse": 3.9,
+      "r2": 0.9444
+    },
+    "Haryana": {
+      "samples": 60,
+      "mae": 2.153,
+      "rmse": 4.404,
+      "r2": 0.9107
+    },
+    "Himachal Pradesh": {
+      "samples": 65,
+      "mae": 0.828,
+      "rmse": 1.426,
+      "r2": 0.8265
+    },
+    "Jammu and Kashmir": {
+      "samples": 77,
+      "mae": 0.754,
+      "rmse": 1.358,
+      "r2": 0.6919
+    },
+    "Jharkhand": {
+      "samples": 52,
+      "mae": 0.22,
+      "rmse": 0.295,
+      "r2": 0.6674
+    },
+    "Karnataka": {
+      "samples": 133,
+      "mae": 1.201,
+      "rmse": 1.969,
+      "r2": 0.9653
+    },
+    "Kerala": {
+      "samples": 57,
+      "mae": 2.615,
+      "rmse": 6.673,
+      "r2": 0.8316
+    },
+    "Madhya Pradesh": {
+      "samples": 76,
+      "mae": 2.586,
+      "rmse": 4.94,
+      "r2": 0.7887
+    },
+    "Maharashtra": {
+      "samples": 76,
+      "mae": 0.584,
+      "rmse": 0.791,
+      "r2": 0.9946
+    },
+    "Manipur": {
+      "samples": 22,
+      "mae": 0.975,
+      "rmse": 1.885,
+      "r2": 0.9725
+    },
+    "Meghalaya": {
+      "samples": 68,
+      "mae": 0.776,
+      "rmse": 1.147,
+      "r2": 0.8592
+    },
+    "Mizoram": {
+      "samples": 45,
+      "mae": 1.102,
+      "rmse": 1.887,
+      "r2": 0.89
+    },
+    "Nagaland": {
+      "samples": 82,
+      "mae": 0.549,
+      "rmse": 1.061,
+      "r2": 0.9788
+    },
+    "Odisha": {
+      "samples": 88,
+      "mae": 0.817,
+      "rmse": 1.512,
+      "r2": 0.9697
+    },
+    "Puducherry": {
+      "samples": 81,
+      "mae": 2.372,
+      "rmse": 3.912,
+      "r2": 0.9668
+    },
+    "Punjab": {
+      "samples": 39,
+      "mae": 1.251,
+      "rmse": 2.789,
+      "r2": 0.9749
+    },
+    "Sikkim": {
+      "samples": 20,
+      "mae": 0.133,
+      "rmse": 0.192,
+      "r2": 0.6504
+    },
+    "Tamil Nadu": {
+      "samples": 110,
+      "mae": 1.607,
+      "rmse": 2.599,
+      "r2": 0.9715
+    },
+    "Telangana": {
+      "samples": 106,
+      "mae": 2.22,
+      "rmse": 5.372,
+      "r2": 0.8554
+    },
+    "Tripura": {
+      "samples": 66,
+      "mae": 0.617,
+      "rmse": 1.14,
+      "r2": 0.9851
+    },
+    "Uttar Pradesh": {
+      "samples": 82,
+      "mae": 1.194,
+      "rmse": 2.493,
+      "r2": 0.9638
+    },
+    "Uttarakhand": {
+      "samples": 111,
+      "mae": 0.992,
+      "rmse": 3.155,
+      "r2": 0.9366
+    },
+    "West Bengal": {
+      "samples": 92,
+      "mae": 1.112,
+      "rmse": 2.153,
+      "r2": 0.9714
+    }
+  },
+  "split_summary": {
+    "train_years": "1997-2015",
+    "train_samples": 15176,
+    "val_years": "2016-2017",
+    "val_samples": 2078,
+    "test_years": "2018-2020",
+    "test_samples": 2144
+  }
+}

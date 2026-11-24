@@ -153,16 +153,28 @@ def test_invalid_numeric_ranges_rejected(invalid_field, invalid_val):
 
 
 # -------------------------------------------------------------------------
-# Test 6: Missing required input fields rejected with HTTP 422
+# Test 6: Omitted input fields are automatically resolved in Farmer Mode
 # -------------------------------------------------------------------------
 @pytest.mark.parametrize("missing_field", [
     "nitrogen", "phosphorus", "potassium", "temperature", "humidity", "ph", "rainfall"
 ])
-def test_missing_input_fields_rejected(missing_field):
+def test_missing_input_fields_auto_resolved(missing_field):
     payload = VALID_RICE_PAYLOAD.copy()
     del payload[missing_field]
     response = client.post("/api/v1/crops/recommend", json=payload)
-    assert response.status_code == 422, f"Payload missing {missing_field} must return 422"
+    assert response.status_code == 200, f"Payload missing {missing_field} should auto-resolve with 200: {response.text}"
+    json_data = response.json()
+    assert json_data["status"] == "success"
+    assert json_data["data"]["resolution_mode"] == "auto_resolved"
+
+
+# -------------------------------------------------------------------------
+# Test 6b: Malformed / non-numeric input types rejected with HTTP 422
+# -------------------------------------------------------------------------
+def test_malformed_input_types_rejected():
+    payload = {"nitrogen": "not_a_number", "district": "Pune"}
+    response = client.post("/api/v1/crops/recommend", json=payload)
+    assert response.status_code == 422
 
 
 # -------------------------------------------------------------------------
@@ -288,3 +300,96 @@ def test_equal_scores_handled_consistently():
         if scores.count(item["model_score"]) > 1:
             assert item["is_tied"] is True, f"Crop {item['crop_id']} shares score {item['model_score']} but is_tied is False"
             assert "tied" in item["model_score_note"].lower()
+
+
+# -------------------------------------------------------------------------
+# Test 15: Locations and Soils listing endpoint returns districts and soil types
+# -------------------------------------------------------------------------
+def test_locations_and_soils_endpoint():
+    response = client.get("/api/v1/crops/locations-and-soils")
+    assert response.status_code == 200
+    json_data = response.json()
+    assert "districts" in json_data
+    assert "soil_types" in json_data
+    assert len(json_data["districts"]) > 10
+    assert len(json_data["soil_types"]) >= 5
+    
+    district_names = [d["name"].lower() for d in json_data["districts"]]
+    assert "pune" in district_names
+    assert "ludhiana" in district_names
+
+    soil_ids = [s["id"] for s in json_data["soil_types"]]
+    assert "black" in soil_ids
+    assert "red" in soil_ids
+    assert "alluvial" in soil_ids
+
+
+# -------------------------------------------------------------------------
+# Test 16: Weather preview endpoint returns temperature, humidity, rainfall
+# -------------------------------------------------------------------------
+def test_weather_preview_endpoint():
+    payload = {"district": "Pune"}
+    response = client.post("/api/v1/crops/weather-preview", json=payload)
+    assert response.status_code == 200
+    json_data = response.json()
+    assert json_data["status"] == "success"
+    assert "temperature" in json_data
+    assert "humidity" in json_data
+    assert "rainfall" in json_data
+    assert json_data["district"] == "Pune"
+
+
+# -------------------------------------------------------------------------
+# Test 17: Farmer Mode with ONLY district and soil_type (Zero manual numbers)
+# -------------------------------------------------------------------------
+def test_farmer_mode_zero_manual_numbers():
+    payload = {
+        "district": "Pune",
+        "soil_type": "black"
+    }
+    response = client.post("/api/v1/crops/recommend", json=payload)
+    assert response.status_code == 200
+    json_data = response.json()
+    assert json_data["status"] == "success"
+    data = json_data["data"]
+    assert data["resolution_mode"] == "auto_resolved"
+    assert "weather" in data["resolved_sources"]
+    assert "soil" in data["resolved_sources"]
+    assert len(data["top_3_recommendations"]) == 3
+    assert data["top_crop"]["rank"] == 1
+    # Check that all 7 parameters were filled
+    for param in ["nitrogen", "phosphorus", "potassium", "temperature", "humidity", "ph", "rainfall"]:
+        assert param in data["input_parameters"]
+        assert data["input_parameters"][param] > 0
+
+
+# -------------------------------------------------------------------------
+# Test 18: Farmer Mode with GPS coordinates
+# -------------------------------------------------------------------------
+def test_farmer_mode_gps_coordinates():
+    payload = {
+        "latitude": 18.5204,
+        "longitude": 73.8567,
+        "soil_type": "black"
+    }
+    response = client.post("/api/v1/crops/recommend", json=payload)
+    assert response.status_code == 200
+    json_data = response.json()
+    assert json_data["status"] == "success"
+    assert json_data["data"]["resolution_mode"] == "auto_resolved"
+
+
+# -------------------------------------------------------------------------
+# Test 19: Partial manual override (Farmer knows pH, weather & NPK auto-filled)
+# -------------------------------------------------------------------------
+def test_partial_manual_override():
+    payload = {
+        "district": "Nashik",
+        "ph": 6.8
+    }
+    response = client.post("/api/v1/crops/recommend", json=payload)
+    assert response.status_code == 200
+    json_data = response.json()
+    assert json_data["status"] == "success"
+    assert json_data["data"]["input_parameters"]["ph"] == 6.8
+    assert json_data["data"]["resolution_mode"] == "auto_resolved"

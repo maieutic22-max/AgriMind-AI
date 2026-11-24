@@ -1,0 +1,47 @@
+{
+  "target": {
+    "name": "Yield",
+    "units": "Tonnes per Hectare (t/ha)",
+    "description": "Biological and economic crop yield harvested per unit cultivated land area"
+  },
+  "input_features": {
+    "Crop": {
+      "type": "categorical",
+      "description": "Agricultural crop species / classification",
+      "count": 54
+    },
+    "State": {
+      "type": "categorical",
+      "description": "Indian State / Union Territory administrative jurisdiction",
+      "count": 30
+    },
+    "Season": {
+      "type": "categorical",
+      "description": "Cropping season (Kharif, Rabi, Summer, Whole Year, etc.)"
+    },
+    "Crop_Year": {
+      "type": "numerical",
+      "description": "Calendar year of crop sowing / harvest cycle"
+    },
+    "Annual_Rainfall": {
+      "type": "numerical",
+      "units": "mm",
+      "description": "State / regional annual precipitation"
+    },
+    "Fertilizer_Rate_kg_ha": {
+      "type": "numerical",
+      "units": "kg/ha",
+      "description": "Regional chemical fertilizer application rate"
+    },
+    "Pesticide_Rate_kg_ha": {
+      "type": "numerical",
+      "units": "kg/ha",
+      "description": "Regional pesticide chemical application rate"
+    }
+  },
+  "strictly_banned_leakage_features": [
+    "Production (Tonnes): Post-harvest variable that mathematically reveals Yield (Yield = Production / Area)",
+    "Total Fertilizer Quantity (Tonnes): Proxy of cultivated land area",
+    "Total Pesticide Quantity (Tonnes): Proxy of cultivated land area"
+  ]
+}

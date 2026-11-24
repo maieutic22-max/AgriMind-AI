@@ -20,6 +20,8 @@ from app.schemas.crops import (
     CropRecommendationData,
     CropSuitabilityItem
 )
+from app.modules.crop_intelligence.weather_service import WeatherResolverService
+from app.modules.crop_intelligence.soil_service import SoilResolverService
 from app.core.logging import logger
 
 FEATURE_NAMES = ["N", "P", "K", "temperature", "humidity", "ph", "rainfall"]
@@ -303,21 +305,95 @@ class CropRecommendationService:
     def recommend(self, request: CropRecommendationRequest) -> CropRecommendationResponse:
         """
         Execute inference for a given crop recommendation request.
+        Supports both:
+        1. Farmer Mode (Auto-Resolution): If weather or soil parameters are missing,
+           automatically resolves them via live Open-Meteo API and regional Soil Health Card baselines.
+        2. Expert Mode (Explicit Manual): Uses caller's exact numerical values.
         Preserves exact feature order: [N, P, K, temperature, humidity, ph, rainfall].
         Handles ties deterministically and transparently.
         """
         if not self.is_loaded:
             raise ModelLoadError("Crop recommendation model is not loaded.")
 
+        resolved_sources: Dict[str, str] = {}
+        auto_resolved_count = 0
+
+        # Auto-resolve weather if any climatic parameter is omitted
+        temp = request.temperature
+        humidity = request.humidity
+        rainfall = request.rainfall
+
+        if temp is None or humidity is None or rainfall is None:
+            weather_info = WeatherResolverService.resolve_weather(
+                district=request.district,
+                lat=request.latitude,
+                lon=request.longitude
+            )
+            if temp is None:
+                temp = weather_info["temperature"]
+                auto_resolved_count += 1
+            if humidity is None:
+                humidity = weather_info["humidity"]
+                auto_resolved_count += 1
+            if rainfall is None:
+                rainfall = weather_info["rainfall"]
+                auto_resolved_count += 1
+            resolved_sources["weather"] = weather_info["source"]
+
+        # Auto-resolve soil chemistry if any NPK or pH parameter is omitted
+        n = request.nitrogen
+        p = request.phosphorus
+        k = request.potassium
+        ph = request.ph
+
+        if n is None or p is None or k is None or ph is None:
+            soil_info = SoilResolverService.resolve_soil(
+                district=request.district,
+                soil_type=request.soil_type
+            )
+            if n is None:
+                n = soil_info["nitrogen"]
+                auto_resolved_count += 1
+            if p is None:
+                p = soil_info["phosphorus"]
+                auto_resolved_count += 1
+            if k is None:
+                k = soil_info["potassium"]
+                auto_resolved_count += 1
+            if ph is None:
+                ph = soil_info["ph"]
+                auto_resolved_count += 1
+            resolved_sources["soil"] = soil_info["source"]
+
+        resolution_mode = "auto_resolved" if auto_resolved_count > 0 else "manual_override"
+
+        # Complete effective request used for agronomic grounding and validation
+        effective_request = CropRecommendationRequest(
+            nitrogen=n,
+            phosphorus=p,
+            potassium=k,
+            temperature=temp,
+            humidity=humidity,
+            ph=ph,
+            rainfall=rainfall,
+            district=request.district,
+            state=request.state,
+            latitude=request.latitude,
+            longitude=request.longitude,
+            soil_type=request.soil_type,
+            farm_id=request.farm_id,
+            field_id=request.field_id
+        )
+
         # 1. Strictly align features to model signature as a named DataFrame
         feature_df = pd.DataFrame([{
-            "N": float(request.nitrogen),
-            "P": float(request.phosphorus),
-            "K": float(request.potassium),
-            "temperature": float(request.temperature),
-            "humidity": float(request.humidity),
-            "ph": float(request.ph),
-            "rainfall": float(request.rainfall)
+            "N": float(n),
+            "P": float(p),
+            "K": float(k),
+            "temperature": float(temp),
+            "humidity": float(humidity),
+            "ph": float(ph),
+            "rainfall": float(rainfall)
         }], columns=FEATURE_NAMES)
 
         model = self._bundle["model"]
@@ -357,7 +433,7 @@ class CropRecommendationService:
             suitability = self._determine_suitability(score)
 
             # Generate grounded, non-contradictory explanation
-            reason = self._generate_grounded_reason(crop_id, score, request)
+            reason = self._generate_grounded_reason(crop_id, score, effective_request)
 
             # Formulate transparent score note
             if is_tied and score < 0.01:
@@ -397,13 +473,13 @@ class CropRecommendationService:
 
         # Echo input parameters
         inputs_dict = {
-            "nitrogen": float(request.nitrogen),
-            "phosphorus": float(request.phosphorus),
-            "potassium": float(request.potassium),
-            "temperature": float(request.temperature),
-            "humidity": float(request.humidity),
-            "ph": float(request.ph),
-            "rainfall": float(request.rainfall)
+            "nitrogen": float(n),
+            "phosphorus": float(p),
+            "potassium": float(k),
+            "temperature": float(temp),
+            "humidity": float(humidity),
+            "ph": float(ph),
+            "rainfall": float(rainfall)
         }
 
         now_utc = datetime.now(timezone.utc).isoformat()
@@ -414,6 +490,8 @@ class CropRecommendationService:
             evaluated_at=now_utc,
             model_name=self.model_name,
             model_version="1.0.0",
+            resolution_mode=resolution_mode,
+            resolved_sources=resolved_sources,
             input_parameters=inputs_dict,
             top_crop=top_crop,
             top_3_recommendations=top_3,

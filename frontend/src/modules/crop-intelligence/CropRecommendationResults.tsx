@@ -98,11 +98,34 @@ export const CropRecommendationResults: React.FC<CropRecommendationResultsProps>
               <p>{topCrop.agronomic_reason}</p>
             </div>
 
-            {/* Input Echo Pills */}
-            <div className="pt-1">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Evaluated Parameters
-              </span>
+            {/* Input Echo Pills & Resolution Transparency */}
+            <div className="pt-1 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                  Evaluated Parameters
+                </span>
+                {data.resolution_mode === 'auto_resolved' ? (
+                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                    🌾 Auto-Resolved (Weather API + Soil Health Card)
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-bold text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200">
+                    🧪 Manual Laboratory Override
+                  </span>
+                )}
+              </div>
+
+              {data.resolved_sources && (data.resolved_sources.weather || data.resolved_sources.soil) && (
+                <div className="text-[10px] text-slate-500 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100 space-y-0.5">
+                  {data.resolved_sources.weather && (
+                    <p><strong>Weather:</strong> {data.resolved_sources.weather}</p>
+                  )}
+                  {data.resolved_sources.soil && (
+                    <p><strong>Soil:</strong> {data.resolved_sources.soil}</p>
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-1.5 text-[11px]">
                 <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium">
                   N: <strong className="text-slate-900">{data.input_parameters.nitrogen}</strong> kg/ha

@@ -2,16 +2,22 @@
  * Crop Intelligence TypeScript Interfaces
  * Module: Crop Intelligence (Member 2)
  * Aligns with backend /api/v1/crops/recommend schemas
+ * Supports both Farmer Mode (Auto-Resolution) and Expert Mode (Manual Overrides)
  */
 
 export interface CropRecommendationRequest {
-  nitrogen: number;
-  phosphorus: number;
-  potassium: number;
-  temperature: number;
-  humidity: number;
-  ph: number;
-  rainfall: number;
+  nitrogen?: number;
+  phosphorus?: number;
+  potassium?: number;
+  temperature?: number;
+  humidity?: number;
+  ph?: number;
+  rainfall?: number;
+  district?: string;
+  state?: string;
+  latitude?: number;
+  longitude?: number;
+  soil_type?: string;
   farm_id?: string;
   field_id?: string;
 }
@@ -41,6 +47,8 @@ export interface CropRecommendationData {
   evaluated_at: string;
   model_name: string;
   model_version: string;
+  resolution_mode?: 'auto_resolved' | 'manual_override' | string;
+  resolved_sources?: Record<string, string>;
   input_parameters: {
     nitrogen: number;
     phosphorus: number;
@@ -65,4 +73,42 @@ export interface CropRecommendationResponse {
     features_evaluated: string[];
     suitability_thresholds?: Record<string, string>;
   };
+}
+
+export interface DistrictItem {
+  id: string;
+  name: string;
+  state: string;
+  latitude: number;
+  longitude: number;
+  primary_soil: string;
+}
+
+export interface SoilTypeItem {
+  id: string;
+  name: string;
+  description: string;
+  texture: string;
+}
+
+export interface LocationsAndSoilsResponse {
+  districts: DistrictItem[];
+  soil_types: SoilTypeItem[];
+}
+
+export interface WeatherPreviewRequest {
+  district?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
+export interface WeatherPreviewResponse {
+  status: string;
+  temperature: number;
+  humidity: number;
+  rainfall: number;
+  source: string;
+  district: string;
+  state: string;
+  is_live_api: boolean;
 }
