@@ -1,5 +1,6 @@
 import React from 'react';
-import { FinancialSummary } from '../../types/finance';
+import { FinancialSummary, IncomeItem, ExpenseItem, TransactionItem } from '../../types/finance';
+import { FinancialCharts } from './FinancialCharts';
 import {
   TrendingUp,
   TrendingDown,
@@ -13,6 +14,9 @@ import {
 
 interface FinancialDashboardProps {
   summary: FinancialSummary;
+  incomes?: IncomeItem[];
+  expenses?: ExpenseItem[];
+  transactions?: TransactionItem[];
   onOpenAddIncome: () => void;
   onOpenAddExpense: () => void;
   onOpenAddLoan: () => void;
@@ -21,6 +25,9 @@ interface FinancialDashboardProps {
 
 export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
   summary,
+  incomes = [],
+  expenses = [],
+  transactions = [],
   onOpenAddIncome,
   onOpenAddExpense,
   onOpenAddLoan,
@@ -189,6 +196,14 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Interactive Financial Charts & Data Visualizations */}
+      <FinancialCharts
+        summary={summary}
+        incomes={incomes}
+        expenses={expenses}
+        transactions={transactions}
+      />
 
       {/* Grid: Expense Distribution by Category & Quick Financial Actions */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

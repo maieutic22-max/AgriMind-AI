@@ -282,6 +282,9 @@ export const FarmManagementPage: React.FC = () => {
           <div className="space-y-8">
             <FinancialDashboard
               summary={summary}
+              incomes={incomes}
+              expenses={expenses}
+              transactions={transactions}
               onOpenAddIncome={() => setIsIncomeModalOpen(true)}
               onOpenAddExpense={() => setIsExpenseModalOpen(true)}
               onOpenAddLoan={() => setIsLoanModalOpen(true)}
