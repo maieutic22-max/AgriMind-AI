@@ -11,30 +11,55 @@ import {
   Info,
   Clock,
   ShieldCheck,
-  MapPin
+  MapPin,
+  Navigation
 } from 'lucide-react';
 import { CropYieldData } from '../../types/yield';
+import { YieldGaugeChart } from './YieldGaugeChart';
+import { YieldComparisonChart } from './YieldComparisonChart';
+import { YieldInterpretationChart } from './YieldInterpretationChart';
 
 interface CropYieldResultsProps {
   data: CropYieldData;
   onReset: () => void;
+  detectedLocationLabel?: string | null;
+}
+
+/**
+ * Parses the verified historical benchmark range (min - max t/ha) directly from the backend's
+ * agronomic interpretation string. Returns null if the crop has no verified benchmark in the database.
+ */
+function parseAgronomicRange(interpretation: string): { min: number; max: number } | null {
+  if (!interpretation) return null;
+  const match = interpretation.match(/(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*t\/ha/);
+  if (match) {
+    const min = parseFloat(match[1]);
+    const max = parseFloat(match[2]);
+    if (!isNaN(min) && !isNaN(max) && max > min) {
+      return { min, max };
+    }
+  }
+  return null;
 }
 
 export const CropYieldResults: React.FC<CropYieldResultsProps> = ({
   data,
-  onReset
+  onReset,
+  detectedLocationLabel
 }) => {
   const isOutOfDomain = data.domain_status === 'out_of_domain';
-  const hasWarnings = data.warnings && data.warnings.length > 0;
 
   // Approximate quintals per acre for local Indian farmer convenience
   // 1 tonne = 10 quintals; 1 hectare = 2.471 acres => 1 t/ha ≈ 4.047 quintals/acre
   const quintalsPerAcre = (data.predicted_yield * 4.047).toFixed(1);
 
+  // Extract verified historical reference range if available in the model's knowledge base
+  const referenceRange = parseAgronomicRange(data.interpretation);
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* ------------------------------------------------------------- */}
-      {/* SECTION A: MAIN PREDICTED YIELD HERO CARD */}
+      {/* 1. PREDICTED YIELD — LARGE, CLEAR NUMERICAL VALUE & 2. LOCATION */}
       {/* ------------------------------------------------------------- */}
       <div className="bg-white rounded-2xl border-2 border-forest-600/30 p-6 sm:p-8 shadow-md relative overflow-hidden">
         {/* Subtle decorative background glow */}
@@ -42,6 +67,7 @@ export const CropYieldResults: React.FC<CropYieldResultsProps> = ({
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2">
+            {/* Top metadata tags */}
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-forest-700 bg-forest-50 px-2.5 py-1 rounded-full border border-forest-200/60 flex items-center gap-1.5">
                 <TrendingUp className="w-3.5 h-3.5 text-forest-600" />
@@ -71,8 +97,9 @@ export const CropYieldResults: React.FC<CropYieldResultsProps> = ({
               </span>
             </div>
 
+            {/* 1. Large, Clear Numerical Value */}
             <div className="pt-2 flex items-baseline gap-3">
-              <span className="text-4xl sm:text-5xl font-black text-slate-900 tracking-tight">
+              <span className="text-4xl sm:text-6xl font-black text-slate-900 tracking-tight">
                 {data.predicted_yield.toFixed(2)}
               </span>
               <div className="flex flex-col">
@@ -85,18 +112,32 @@ export const CropYieldResults: React.FC<CropYieldResultsProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 pt-1 text-xs text-slate-500">
-              <MapPin className="w-3.5 h-3.5 text-slate-400" />
-              <span>Location: <strong>{data.state}</strong></span>
-              <span>•</span>
-              <span>Model: <strong>{data.model_name} (v{data.model_version})</strong></span>
+            {/* 2. Crop and Detected/Manual Location */}
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-600">
+              <div className="flex items-center gap-1.5 font-medium bg-slate-50 border border-slate-200/80 px-2.5 py-1 rounded-lg">
+                <MapPin className="w-3.5 h-3.5 text-forest-600" />
+                <span>
+                  Location: <strong>{data.state}</strong>
+                </span>
+                {detectedLocationLabel && (
+                  <span className="text-[10px] text-forest-700 bg-forest-50 px-1.5 py-0.2 rounded font-bold border border-forest-200/60 flex items-center gap-1">
+                    <Navigation className="w-2.5 h-2.5" />
+                    {detectedLocationLabel}
+                  </span>
+                )}
+              </div>
+              <span className="text-slate-300">•</span>
+              <span className="text-slate-500">
+                Model: <strong>{data.model_name} (v{data.model_version})</strong>
+              </span>
             </div>
           </div>
 
+          {/* Reset / Test New Inputs Action */}
           <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-3 border-t sm:border-t-0 pt-4 sm:pt-0 border-slate-100">
             <button
               onClick={onReset}
-              className="px-4 py-2.5 rounded-xl border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-2xs transition-all flex items-center gap-2"
+              className="px-4 py-2.5 rounded-xl border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-2xs transition-all flex items-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
               <span>Test New Inputs</span>
@@ -106,27 +147,43 @@ export const CropYieldResults: React.FC<CropYieldResultsProps> = ({
       </div>
 
       {/* ------------------------------------------------------------- */}
-      {/* SECTION B: EMPIRICAL WARNINGS (IF TRIGGERED) */}
+      {/* 3. PREDICTED YIELD GRAPH & 4. COMPARISON GRAPH */}
       {/* ------------------------------------------------------------- */}
-      {hasWarnings && (
-        <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-amber-900 space-y-2">
-          <div className="flex items-center gap-2 text-xs font-bold text-amber-800">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>Agronomic Boundary Alerts:</span>
-          </div>
-          <ul className="list-disc list-inside text-xs space-y-1 text-amber-800 pl-1 leading-relaxed">
-            {data.warnings.map((warn, i) => (
-              <li key={i}>{warn}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* 3. Predicted Yield Graph */}
+        <YieldGaugeChart
+          crop={data.crop}
+          predictedYield={data.predicted_yield}
+          unit={data.unit}
+          quintalsPerAcre={quintalsPerAcre}
+          typicalMax={referenceRange?.max ? referenceRange.max * 1.3 : undefined}
+        />
+
+        {/* 4. Comparison Graph (Only When Valid Reference Data Exists, or Single Metric) */}
+        <YieldComparisonChart
+          crop={data.crop}
+          predictedYield={data.predicted_yield}
+          referenceRange={referenceRange}
+        />
+      </div>
 
       {/* ------------------------------------------------------------- */}
-      {/* SECTION C: AGRONOMIC INTERPRETATION & TIMING LIMITATION */}
+      {/* 5. DOMAIN STATUS & BOUNDARY WARNINGS */}
+      {/* ------------------------------------------------------------- */}
+      <YieldInterpretationChart
+        crop={data.crop}
+        predictedYield={data.predicted_yield}
+        domainStatus={data.domain_status}
+        warnings={data.warnings}
+        interpretation={data.interpretation}
+        inputs={data.inputs_summary}
+      />
+
+      {/* ------------------------------------------------------------- */}
+      {/* 6. AGRONOMIC INTERPRETATION & TIMING CONTEXT */}
       {/* ------------------------------------------------------------- */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Agronomic Interpretation */}
+        {/* Agronomic Interpretation Detail */}
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-3">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
             <div className="p-1.5 rounded-lg bg-forest-50 text-forest-700">
@@ -154,7 +211,7 @@ export const CropYieldResults: React.FC<CropYieldResultsProps> = ({
       </div>
 
       {/* ------------------------------------------------------------- */}
-      {/* SECTION D: INPUT CONDITIONS SUMMARY TABLE */}
+      {/* SECTION 7: INPUT CONDITIONS AUDIT TABLE */}
       {/* ------------------------------------------------------------- */}
       <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-3">
         <div className="flex items-center justify-between">

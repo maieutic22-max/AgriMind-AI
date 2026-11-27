@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sprout, TrendingUp, AlertCircle, Layers, ShieldCheck } from 'lucide-react';
+import { Sprout, TrendingUp, FlaskConical, AlertCircle, Layers, ShieldCheck } from 'lucide-react';
 import { StatusBadge } from '../components/ui/StatusBadge';
 
 // Crop Recommendation (Feature 1)
@@ -14,9 +14,18 @@ import { CropYieldResults } from '../modules/crop-intelligence/CropYieldResults'
 import { yieldApi } from '../services/yieldApi';
 import { CropYieldPredictRequest, CropYieldData } from '../types/yield';
 
+// Fertilizer Recommendation (Feature 3 - Stage 21)
+import { FertilizerRecommendationForm } from '../modules/crop-intelligence/FertilizerRecommendationForm';
+import { FertilizerRecommendationResults } from '../modules/crop-intelligence/FertilizerRecommendationResults';
+import { fertilizerApi } from '../services/fertilizerApi';
+import {
+  FertilizerRecommendationRequest,
+  FertilizerRecommendationResponse,
+} from '../types/fertilizer';
+
 export const CropIntelligencePage: React.FC = () => {
-  // Active Tab: 'recommendation' | 'yield'
-  const [activeTab, setActiveTab] = useState<'recommendation' | 'yield'>('recommendation');
+  // Active Tab: 'recommendation' | 'yield' | 'fertilizer'
+  const [activeTab, setActiveTab] = useState<'recommendation' | 'yield' | 'fertilizer'>('recommendation');
 
   // Feature 1: Crop Recommendation State
   const [recommendationResult, setRecommendationResult] = useState<CropRecommendationData | null>(null);
@@ -27,6 +36,12 @@ export const CropIntelligencePage: React.FC = () => {
   const [yieldResult, setYieldResult] = useState<CropYieldData | null>(null);
   const [isYieldLoading, setIsYieldLoading] = useState<boolean>(false);
   const [yieldError, setYieldError] = useState<string | null>(null);
+  const [yieldLocationLabel, setYieldLocationLabel] = useState<string | null>(null);
+
+  // Feature 3: Fertilizer Recommendation State
+  const [fertilizerResult, setFertilizerResult] = useState<FertilizerRecommendationResponse | null>(null);
+  const [isFertilizerLoading, setIsFertilizerLoading] = useState<boolean>(false);
+  const [fertilizerError, setFertilizerError] = useState<string | null>(null);
 
   // Feature 1 Handler
   const handleRecommend = async (params: CropRecommendationRequest) => {
@@ -86,6 +101,36 @@ export const CropIntelligencePage: React.FC = () => {
     setYieldError(null);
   };
 
+  // Feature 3 Handler
+  const handleRecommendFertilizer = async (params: FertilizerRecommendationRequest) => {
+    setIsFertilizerLoading(true);
+    setFertilizerError(null);
+    try {
+      const response = await fertilizerApi.recommendFertilizer(params);
+      if (response.success && response.stcr_nutrient_demand) {
+        setFertilizerResult(response);
+      } else {
+        setFertilizerError('Received an unexpected response format from the fertilizer recommendation service.');
+      }
+    } catch (err: any) {
+      console.error('Fertilizer recommendation error:', err);
+      const serverMessage =
+        err.response?.data?.detail?.message ||
+        err.response?.data?.detail ||
+        err.response?.data?.message ||
+        err.message ||
+        'Failed to connect to the Fertilizer Recommendation service. Ensure the backend is running.';
+      setFertilizerError(typeof serverMessage === 'string' ? serverMessage : JSON.stringify(serverMessage));
+    } finally {
+      setIsFertilizerLoading(false);
+    }
+  };
+
+  const handleResetFertilizer = () => {
+    setFertilizerResult(null);
+    setFertilizerError(null);
+  };
+
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-12">
       {/* Page Header */}
@@ -97,8 +142,8 @@ export const CropIntelligencePage: React.FC = () => {
           Crop Intelligence & Environmental Intelligence
         </h1>
         <p className="text-xs text-slate-500 mt-1 max-w-3xl">
-          Agricultural machine learning system providing soil-adaptive crop recommendations,
-          harvest yield forecasting (t/ha), micro-climatic envelope matching, and agro-climatic risk analysis.
+          Agricultural AI system providing soil-adaptive crop recommendations, harvest yield forecasting (t/ha),
+          and STCR targeted yield commercial fertilizer optimization with physiological split scheduling.
         </p>
       </div>
 
@@ -136,6 +181,23 @@ export const CropIntelligencePage: React.FC = () => {
             <span>Crop Yield Prediction</span>
             <span className="hidden sm:inline-block text-[10px] font-semibold bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-100">
               XGBoost (t/ha)
+            </span>
+          </button>
+
+          {/* Tab 3: Fertilizer Recommendation (Stage 21) */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('fertilizer')}
+            className={`flex items-center gap-2 py-3 px-3 sm:px-4 font-bold text-xs border-b-2 transition-all cursor-pointer ${
+              activeTab === 'fertilizer'
+                ? 'border-forest-600 text-forest-700 bg-forest-50/40 rounded-t-lg'
+                : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
+            }`}
+          >
+            <FlaskConical className="w-4 h-4" />
+            <span>Fertilizer Recommendation</span>
+            <span className="hidden sm:inline-block text-[10px] font-semibold bg-teal-50 text-teal-800 px-2 py-0.5 rounded-full border border-teal-100">
+              STCR Targeted Yield
             </span>
           </button>
         </nav>
@@ -191,12 +253,43 @@ export const CropIntelligencePage: React.FC = () => {
             <CropYieldResults
               data={yieldResult}
               onReset={handleResetYield}
+              detectedLocationLabel={yieldLocationLabel}
             />
           ) : (
             <CropYieldForm
               onSubmit={handlePredictYield}
               isLoading={isYieldLoading}
               error={yieldError}
+              onLocationDetected={(label) => setYieldLocationLabel(label)}
+            />
+          )}
+        </section>
+      )}
+
+      {activeTab === 'fertilizer' && (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-2 h-2 rounded-full bg-teal-600" />
+              <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-800">
+                Targeted Yield Fertilizer Recommendation (STCR)
+              </h2>
+            </div>
+            <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-100">
+              Active Agronomic Service (ICAR STCR / UASB PoP)
+            </span>
+          </div>
+
+          {fertilizerResult ? (
+            <FertilizerRecommendationResults
+              data={fertilizerResult}
+              onReset={handleResetFertilizer}
+            />
+          ) : (
+            <FertilizerRecommendationForm
+              onSubmit={handleRecommendFertilizer}
+              isLoading={isFertilizerLoading}
+              error={fertilizerError}
             />
           )}
         </section>
@@ -209,7 +302,7 @@ export const CropIntelligencePage: React.FC = () => {
         <div className="flex items-center gap-2">
           <Layers className="w-4 h-4 text-slate-400" />
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Module 2 Intelligence Architecture
+            Crop Intelligence Architecture
           </h3>
         </div>
 
@@ -221,8 +314,8 @@ export const CropIntelligencePage: React.FC = () => {
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <h4 className="text-xs font-bold text-slate-800">Operational ML Engines</h4>
-                <p className="text-[10px] text-slate-500">Member 2 Production Deliverables</p>
+                <h4 className="text-xs font-bold text-slate-800">Operational Agricultural Engines</h4>
+                <p className="text-[10px] text-slate-500">Production AI & Agronomic Services</p>
               </div>
             </div>
 
@@ -240,7 +333,13 @@ export const CropIntelligencePage: React.FC = () => {
                 </span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-slate-600 font-medium">3. Data Leakage Guards:</span>
+                <span className="text-slate-600 font-medium">3. Fertilizer Optimization:</span>
+                <span className="font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded text-[10px] border border-teal-200">
+                  Live (STCR + FCO 1985 + UASB PoP)
+                </span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-600 font-medium">4. Data Leakage Guards:</span>
                 <span className="font-bold text-forest-700 bg-forest-50 px-2 py-0.5 rounded text-[10px] border border-forest-200">
                   Production Banned
                 </span>
@@ -265,7 +364,7 @@ export const CropIntelligencePage: React.FC = () => {
             </p>
 
             <div className="p-3 rounded-xl bg-forest-50 text-forest-800 text-[11px] leading-relaxed">
-              Active Domains: Recommendation (Live), Yield (t/ha, Live), Multi-Crop Optimization, and Climate Stress Scenarios.
+              Active Domains: Recommendation (Live), Yield (t/ha, Live), Fertilizer STCR Optimization (Live), and Climate Stress Scenarios.
             </div>
           </div>
         </div>

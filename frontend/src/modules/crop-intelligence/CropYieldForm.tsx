@@ -9,18 +9,29 @@ import {
   Loader2,
   AlertCircle,
   HelpCircle,
-  SlidersHorizontal
+  SlidersHorizontal,
+  MapPin,
+  CheckCircle2,
+  AlertTriangle,
+  Navigation,
+  Compass
 } from 'lucide-react';
 import {
   CropYieldPredictRequest,
   SupportedFeaturesResponse
 } from '../../types/yield';
 import { yieldApi } from '../../services/yieldApi';
+import {
+  detectCurrentLocation,
+  LocationDetectionResult,
+  CANONICAL_YIELD_STATES
+} from '../../services/locationService';
 
 interface CropYieldFormProps {
   onSubmit: (data: CropYieldPredictRequest) => Promise<void>;
   isLoading: boolean;
   error?: string | null;
+  onLocationDetected?: (locationLabel: string | null) => void;
 }
 
 interface YieldPreset {
@@ -108,7 +119,8 @@ const YIELD_PRESETS: YieldPreset[] = [
 export const CropYieldForm: React.FC<CropYieldFormProps> = ({
   onSubmit,
   isLoading,
-  error
+  error,
+  onLocationDetected
 }) => {
   // Dynamic metadata from backend
   const [metadata, setMetadata] = useState<SupportedFeaturesResponse | null>(null);
@@ -126,6 +138,14 @@ export const CropYieldForm: React.FC<CropYieldFormProps> = ({
 
   // Client Validation Errors
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
+
+  // Geolocation & Administrative Location Detection State
+  const [isDetectingLocation, setIsDetectingLocation] = useState<boolean>(false);
+  const [detectedLocationLabel, setDetectedLocationLabel] = useState<string | null>(null);
+  const [locationStatus, setLocationStatus] = useState<{
+    type: 'success' | 'warning' | 'error' | 'info';
+    message: string;
+  } | null>(null);
 
   // Fetch supported metadata from backend API on mount
   useEffect(() => {
@@ -170,6 +190,67 @@ export const CropYieldForm: React.FC<CropYieldFormProps> = ({
     setFertilizerRate(preset.data.fertilizer_rate_kg_ha);
     setPesticideRate(preset.data.pesticide_rate_kg_ha);
     setValidationErrors({});
+    setDetectedLocationLabel(null);
+    setLocationStatus(null);
+    onLocationDetected?.(null);
+  };
+
+  /**
+   * Handle Browser Geolocation Auto-Detection
+   */
+  const handleDetectLocation = async () => {
+    setIsDetectingLocation(true);
+    setLocationStatus({
+      type: 'info',
+      message: 'Requesting device GPS coordinates & reverse-geocoding...'
+    });
+
+    const result: LocationDetectionResult = await detectCurrentLocation();
+    setIsDetectingLocation(false);
+
+    if (result.success) {
+      if (result.isSupported && result.canonicalState) {
+        setState(result.canonicalState);
+        const label = result.district
+          ? `${result.district}, ${result.canonicalState}`
+          : result.canonicalState;
+        setDetectedLocationLabel(label);
+        setLocationStatus({
+          type: 'success',
+          message: result.message
+        });
+        onLocationDetected?.(label);
+      } else {
+        // Detected outside the 30 supported states
+        setDetectedLocationLabel(null);
+        setLocationStatus({
+          type: 'warning',
+          message: result.message
+        });
+        onLocationDetected?.(null);
+      }
+    } else {
+      // Permission denied or failure
+      setDetectedLocationLabel(null);
+      setLocationStatus({
+        type: 'error',
+        message: result.message
+      });
+      onLocationDetected?.(null);
+    }
+  };
+
+  // When user manually changes state dropdown, update status
+  const handleStateChange = (newVal: string) => {
+    setState(newVal);
+    if (detectedLocationLabel) {
+      setDetectedLocationLabel(null);
+      setLocationStatus({
+        type: 'info',
+        message: `State manually overridden to ${newVal}.`
+      });
+      onLocationDetected?.(null);
+    }
   };
 
   const validate = (): boolean => {
@@ -224,11 +305,7 @@ export const CropYieldForm: React.FC<CropYieldFormProps> = ({
     'Soyabean', 'Groundnut', 'Moong', 'Urad', 'Banana'
   ];
 
-  const statesList = metadata?.states || [
-    'Andhra Pradesh', 'Assam', 'Bihar', 'Gujarat', 'Haryana',
-    'Karnataka', 'Madhya Pradesh', 'Maharashtra', 'Punjab',
-    'Tamil Nadu', 'Telangana', 'Uttar Pradesh', 'West Bengal'
-  ];
+  const statesList = metadata?.states || CANONICAL_YIELD_STATES;
 
   const seasonsList = metadata?.seasons || [
     'Kharif', 'Rabi', 'Summer', 'Autumn', 'Winter', 'Whole Year'
@@ -297,7 +374,7 @@ export const CropYieldForm: React.FC<CropYieldFormProps> = ({
                 key={preset.name}
                 type="button"
                 onClick={() => handleApplyPreset(preset)}
-                className={`text-left px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${
+                className={`text-left px-3 py-1.5 rounded-lg border text-xs font-medium transition-all cursor-pointer ${
                   crop === preset.data.crop && state === preset.data.state
                     ? 'border-forest-600 bg-forest-50/80 text-forest-900 shadow-2xs font-bold'
                     : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
@@ -313,94 +390,177 @@ export const CropYieldForm: React.FC<CropYieldFormProps> = ({
         </div>
 
         {/* ------------------------------------------------------------- */}
-        {/* SECTION 2: CROP & REGIONAL JURISDICTION */}
+        {/* SECTION 2: CROP & REGIONAL JURISDICTION WITH AUTO-LOCATION */}
         {/* ------------------------------------------------------------- */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-xl bg-slate-50/60 border border-slate-200/60">
-          {/* Crop Selector */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Crop Species <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <select
-                value={crop}
-                onChange={(e) => setCrop(e.target.value)}
-                disabled={isLoadingMeta}
-                className={`w-full px-3 py-2.5 rounded-xl border bg-white text-xs font-semibold appearance-none focus:outline-hidden focus:ring-2 focus:ring-forest-500 transition-all ${
-                  validationErrors.crop ? 'border-rose-400' : 'border-slate-200 hover:border-slate-300'
-                }`}
-              >
-                {cropsList.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-              <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 text-xs">
-                ▼
+        <div className="space-y-3 p-4 rounded-xl bg-slate-50/70 border border-slate-200/70">
+          {/* Location Detection Action Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/60 pb-3">
+            <div className="flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-forest-600" />
+              <div>
+                <span className="text-xs font-bold text-slate-800">Regional Jurisdiction</span>
+                <span className="text-[10px] text-slate-400 block sm:inline sm:ml-2">
+                  (Supports 30 Indian States & Union Territories)
+                </span>
               </div>
             </div>
-            {validationErrors.crop && (
-              <p className="text-[10px] text-rose-500 mt-1 font-semibold">{validationErrors.crop}</p>
-            )}
+
+            {/* Detect Location Button */}
+            <button
+              type="button"
+              onClick={handleDetectLocation}
+              disabled={isDetectingLocation}
+              className="px-3.5 py-1.5 rounded-lg border border-forest-600/40 hover:border-forest-600 bg-white hover:bg-forest-50/60 text-forest-700 font-bold text-xs shadow-2xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              {isDetectingLocation ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-forest-600" />
+                  <span>Pinning GPS...</span>
+                </>
+              ) : (
+                <>
+                  <Compass className="w-3.5 h-3.5 text-forest-600" />
+                  <span>Detect Current Location</span>
+                </>
+              )}
+            </button>
           </div>
 
-          {/* State / Region Selector */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              State / Union Territory <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <select
-                value={state}
-                onChange={(e) => setState(e.target.value)}
-                disabled={isLoadingMeta}
-                className={`w-full px-3 py-2.5 rounded-xl border bg-white text-xs font-semibold appearance-none focus:outline-hidden focus:ring-2 focus:ring-forest-500 transition-all ${
-                  validationErrors.state ? 'border-rose-400' : 'border-slate-200 hover:border-slate-300'
-                }`}
-              >
-                {statesList.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-              <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 text-xs">
-                ▼
+          {/* Location Status Banner (Success / Warning / Error) */}
+          {locationStatus && (
+            <div
+              className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 animate-in fade-in ${
+                locationStatus.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : locationStatus.type === 'warning'
+                  ? 'bg-amber-50 border-amber-200 text-amber-900'
+                  : locationStatus.type === 'error'
+                  ? 'bg-rose-50 border-rose-200 text-rose-900'
+                  : 'bg-blue-50 border-blue-200 text-blue-900'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {locationStatus.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                ) : locationStatus.type === 'warning' ? (
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                ) : locationStatus.type === 'error' ? (
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                ) : (
+                  <Loader2 className="w-4 h-4 text-blue-600 animate-spin shrink-0" />
+                )}
+                <span className="font-medium text-[11px]">{locationStatus.message}</span>
               </div>
+              <button
+                type="button"
+                onClick={() => setLocationStatus(null)}
+                className="text-slate-400 hover:text-slate-700 text-xs px-1.5 py-0.5 rounded cursor-pointer"
+                title="Dismiss message"
+              >
+                ✕
+              </button>
             </div>
-            {validationErrors.state && (
-              <p className="text-[10px] text-rose-500 mt-1 font-semibold">{validationErrors.state}</p>
-            )}
-          </div>
+          )}
 
-          {/* Cropping Season Selector */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Cropping Season <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <select
-                value={season}
-                onChange={(e) => setSeason(e.target.value)}
-                disabled={isLoadingMeta}
-                className={`w-full px-3 py-2.5 rounded-xl border bg-white text-xs font-semibold appearance-none focus:outline-hidden focus:ring-2 focus:ring-forest-500 transition-all ${
-                  validationErrors.season ? 'border-rose-400' : 'border-slate-200 hover:border-slate-300'
-                }`}
-              >
-                {seasonsList.map((sea) => (
-                  <option key={sea} value={sea}>
-                    {sea}
-                  </option>
-                ))}
-              </select>
-              <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 text-xs">
-                ▼
+          {/* 3 Selectors Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+            {/* Crop Selector */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Crop Species <span className="text-rose-500">*</span>
+              </label>
+              <div className="relative">
+                <select
+                  value={crop}
+                  onChange={(e) => setCrop(e.target.value)}
+                  disabled={isLoadingMeta}
+                  className={`w-full px-3 py-2.5 rounded-xl border bg-white text-xs font-semibold appearance-none focus:outline-hidden focus:ring-2 focus:ring-forest-500 transition-all cursor-pointer ${
+                    validationErrors.crop ? 'border-rose-400' : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  {cropsList.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+                <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 text-xs">
+                  ▼
+                </div>
               </div>
+              {validationErrors.crop && (
+                <p className="text-[10px] text-rose-500 mt-1 font-semibold">{validationErrors.crop}</p>
+              )}
             </div>
-            {validationErrors.season && (
-              <p className="text-[10px] text-rose-500 mt-1 font-semibold">{validationErrors.season}</p>
-            )}
+
+            {/* State / Region Selector */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-bold text-slate-700">
+                  State / Region <span className="text-rose-500">*</span>
+                </label>
+                {detectedLocationLabel && (
+                  <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200/70 flex items-center gap-1">
+                    <Navigation className="w-2.5 h-2.5" />
+                    GPS Auto-Filled
+                  </span>
+                )}
+              </div>
+              <div className="relative">
+                <select
+                  value={state}
+                  onChange={(e) => handleStateChange(e.target.value)}
+                  disabled={isLoadingMeta}
+                  className={`w-full px-3 py-2.5 rounded-xl border bg-white text-xs font-semibold appearance-none focus:outline-hidden focus:ring-2 focus:ring-forest-500 transition-all cursor-pointer ${
+                    validationErrors.state ? 'border-rose-400' : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  {statesList.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+                <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 text-xs">
+                  ▼
+                </div>
+              </div>
+              {validationErrors.state && (
+                <p className="text-[10px] text-rose-500 mt-1 font-semibold">{validationErrors.state}</p>
+              )}
+              <span className="text-[10px] text-slate-400 mt-0.5 block">
+                {detectedLocationLabel ? `Detected: ${detectedLocationLabel}` : 'Select or click "Detect Current Location"'}
+              </span>
+            </div>
+
+            {/* Cropping Season Selector */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Cropping Season <span className="text-rose-500">*</span>
+              </label>
+              <div className="relative">
+                <select
+                  value={season}
+                  onChange={(e) => setSeason(e.target.value)}
+                  disabled={isLoadingMeta}
+                  className={`w-full px-3 py-2.5 rounded-xl border bg-white text-xs font-semibold appearance-none focus:outline-hidden focus:ring-2 focus:ring-forest-500 transition-all cursor-pointer ${
+                    validationErrors.season ? 'border-rose-400' : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  {seasonsList.map((sea) => (
+                    <option key={sea} value={sea}>
+                      {sea}
+                    </option>
+                  ))}
+                </select>
+                <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 text-xs">
+                  ▼
+                </div>
+              </div>
+              {validationErrors.season && (
+                <p className="text-[10px] text-rose-500 mt-1 font-semibold">{validationErrors.season}</p>
+              )}
+            </div>
           </div>
         </div>
 
@@ -532,7 +692,7 @@ export const CropYieldForm: React.FC<CropYieldFormProps> = ({
           <button
             type="submit"
             disabled={isLoading || isLoadingMeta}
-            className="w-full sm:w-auto px-6 py-3 rounded-xl bg-forest-600 hover:bg-forest-700 text-white font-bold text-xs shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
+            className="w-full sm:w-auto px-6 py-3 rounded-xl bg-forest-600 hover:bg-forest-700 text-white font-bold text-xs shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
             {isLoading ? (
               <>
