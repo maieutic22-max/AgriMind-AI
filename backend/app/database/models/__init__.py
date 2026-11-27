@@ -11,11 +11,33 @@ from app.database.models.fpo import (
     BuyerOffer,
     CollectiveTransaction
 )
+from app.database.models.labour import (
+    LabourWorker,
+    LabourAttendance,
+    LabourTask,
+    LabourPayment
+)
+from app.database.models.harvest import (
+    HarvestBatch,
+    HarvestProcessing,
+    HarvestStorage,
+    HarvestMovement,
+    HarvestLoss
+)
+from app.database.models.inventory import (
+    InventoryItem,
+    InventoryTransaction
+)
+from app.database.models.forecast import PriceForecastRecord
 
 __all__ = [
     "User", "FarmerProfile", "Farm", "FarmField",
     "Income", "Expense", "Loan", "LoanRepayment",
     "FarmSimulation", "MandiPriceRecord",
     "FPO", "FPOMember", "CollectiveProduceLot",
-    "FarmerProduceListing", "BuyerOffer", "CollectiveTransaction"
+    "FarmerProduceListing", "BuyerOffer", "CollectiveTransaction",
+    "LabourWorker", "LabourAttendance", "LabourTask", "LabourPayment",
+    "HarvestBatch", "HarvestProcessing", "HarvestStorage", "HarvestMovement", "HarvestLoss",
+    "InventoryItem", "InventoryTransaction",
+    "PriceForecastRecord"
 ]
