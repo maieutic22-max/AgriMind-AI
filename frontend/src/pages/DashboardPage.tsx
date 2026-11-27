@@ -15,6 +15,9 @@ import {
   Box,
   Bot,
   Tractor,
+  Users,
+  PackageCheck,
+  Boxes,
 } from 'lucide-react';
 
 export const DashboardPage: React.FC = () => {
@@ -54,6 +57,12 @@ export const DashboardPage: React.FC = () => {
             className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-forest-950 font-bold rounded-xl text-xs transition-colors flex items-center gap-1.5 shadow-sm"
           >
             <Box className="w-4 h-4" /> Open 3D Farm View
+          </Link>
+          <Link
+            to="/farm-labour"
+            className="px-4 py-2.5 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-100 font-semibold rounded-xl text-xs transition-colors flex items-center gap-1.5 border border-emerald-400/30"
+          >
+            <Users className="w-4 h-4" /> Farm Labour
           </Link>
           <Link
             to="/ai-assistant"
@@ -142,7 +151,7 @@ export const DashboardPage: React.FC = () => {
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
               Quick Operations & Simulations
             </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">
               <Link
                 to="/digital-twin"
                 className="p-3 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/50 transition-all text-left group"
@@ -163,6 +172,50 @@ export const DashboardPage: React.FC = () => {
                 </div>
                 <div className="text-xs font-bold text-slate-800">Soil Health Card</div>
                 <div className="text-[10px] text-slate-500 mt-0.5">Analyze NPK levels</div>
+              </Link>
+
+              <Link
+                to="/farm-labour"
+                className="p-3 rounded-xl border border-slate-200 hover:border-emerald-600 hover:bg-emerald-50/50 transition-all text-left group"
+              >
+                <div className="p-2 rounded-lg bg-emerald-50 text-emerald-800 w-fit mb-2 group-hover:bg-emerald-700 group-hover:text-white transition-colors">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div className="text-xs font-bold text-slate-800">Farm Labour</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Attendance & wages</div>
+              </Link>
+
+              <Link
+                to="/harvest-management"
+                className="p-3 rounded-xl border border-slate-200 hover:border-blue-600 hover:bg-blue-50/50 transition-all text-left group"
+              >
+                <div className="p-2 rounded-lg bg-blue-50 text-blue-800 w-fit mb-2 group-hover:bg-blue-700 group-hover:text-white transition-colors">
+                  <PackageCheck className="w-4 h-4" />
+                </div>
+                <div className="text-xs font-bold text-slate-800">Harvest & Storage</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Batches & loss audit</div>
+              </Link>
+
+              <Link
+                to="/inventory"
+                className="p-3 rounded-xl border border-slate-200 hover:border-emerald-700 hover:bg-emerald-50/50 transition-all text-left group"
+              >
+                <div className="p-2 rounded-lg bg-emerald-50 text-emerald-800 w-fit mb-2 group-hover:bg-emerald-800 group-hover:text-white transition-colors">
+                  <Boxes className="w-4 h-4" />
+                </div>
+                <div className="text-xs font-bold text-slate-800">Farm Inventory</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Seeds & inputs</div>
+              </Link>
+
+              <Link
+                to="/price-forecasting"
+                className="p-3 rounded-xl border border-slate-200 hover:border-emerald-600 hover:bg-emerald-50/50 transition-all text-left group"
+              >
+                <div className="p-2 rounded-lg bg-emerald-50 text-emerald-800 w-fit mb-2 group-hover:bg-emerald-700 group-hover:text-white transition-colors">
+                  <TrendingUp className="w-4 h-4" />
+                </div>
+                <div className="text-xs font-bold text-slate-800">Price Forecasting</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Mandi AI projections</div>
               </Link>
 
               <Link

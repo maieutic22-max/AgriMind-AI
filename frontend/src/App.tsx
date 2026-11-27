@@ -15,6 +15,10 @@ import { FarmSetupPage } from './pages/FarmSetupPage';
 import { DigitalTwinPage } from './pages/DigitalTwinPage';
 import { CropIntelligencePage } from './pages/CropIntelligencePage';
 import { FarmManagementPage } from './pages/FarmManagementPage';
+import { FarmLabourPage } from './pages/FarmLabourPage';
+import { HarvestManagementPage } from './pages/HarvestManagementPage';
+import { InventoryPage } from './pages/InventoryPage';
+import { PriceForecastingPage } from './pages/PriceForecastingPage';
 import { MarketplacePage } from './pages/MarketplacePage';
 import { AIAssistantPage } from './pages/AIAssistantPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -42,6 +46,14 @@ export const App: React.FC = () => {
               <Route path="/digital-twin" element={<DigitalTwinPage />} />
               <Route path="/crop-intelligence" element={<CropIntelligencePage />} />
               <Route path="/farm-management" element={<FarmManagementPage />} />
+              <Route path="/farm-labour" element={<FarmLabourPage />} />
+              <Route path="/labour" element={<Navigate to="/farm-labour" replace />} />
+              <Route path="/harvest-management" element={<HarvestManagementPage />} />
+              <Route path="/harvest" element={<Navigate to="/harvest-management" replace />} />
+              <Route path="/inventory" element={<InventoryPage />} />
+              <Route path="/farm-inventory" element={<Navigate to="/inventory" replace />} />
+              <Route path="/price-forecasting" element={<PriceForecastingPage />} />
+              <Route path="/market-forecast" element={<Navigate to="/price-forecasting" replace />} />
               <Route path="/marketplace" element={<MarketplacePage />} />
               <Route path="/ai-assistant" element={<AIAssistantPage />} />
               <Route path="/settings" element={<SettingsPage />} />
