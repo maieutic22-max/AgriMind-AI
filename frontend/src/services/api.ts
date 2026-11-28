@@ -10,6 +10,14 @@ import {
   FarmWeatherResponse,
   CropGrowthPrediction,
   PlotAgriculturalInput,
+  FarmIrrigationPlan,
+  FieldIrrigationRecommendation,
+  IrrigationRecordCreate,
+  IrrigationRecord,
+  FarmActiveEquipment,
+  FarmLayoutResponse,
+  FarmLayoutUpdateRequest,
+  SpatialValidationResult,
 } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
@@ -140,6 +148,56 @@ export const farmApi = {
 
   async updatePlotAgriculture(plotId: string, data: PlotAgriculturalInput): Promise<Plot> {
     const res = await apiClient.put<{ success: boolean; data: Plot }>(`/plots/${plotId}/agriculture`, data);
+    return res.data.data;
+  },
+
+  async getFarmIrrigationPlan(farmId: string): Promise<FarmIrrigationPlan> {
+    const res = await apiClient.get<{ success: boolean; data: FarmIrrigationPlan }>(`/farms/${farmId}/irrigation`);
+    return res.data.data;
+  },
+
+  async getPlotIrrigation(farmId: string, plotId: string): Promise<FieldIrrigationRecommendation> {
+    const res = await apiClient.get<{ success: boolean; data: FieldIrrigationRecommendation }>(`/farms/${farmId}/plots/${plotId}/irrigation`);
+    return res.data.data;
+  },
+
+  async logIrrigationRecord(farmId: string, plotId: string, data: IrrigationRecordCreate): Promise<IrrigationRecord> {
+    const res = await apiClient.post<{ success: boolean; data: IrrigationRecord }>(`/farms/${farmId}/plots/${plotId}/irrigation/record`, data);
+    return res.data.data;
+  },
+
+  async getPlotIrrigationHistory(farmId: string, plotId: string): Promise<IrrigationRecord[]> {
+    const res = await apiClient.get<{ success: boolean; data: IrrigationRecord[] }>(`/farms/${farmId}/plots/${plotId}/irrigation/history`);
+    return res.data.data;
+  },
+
+  async getFarmIrrigationHistory(farmId: string): Promise<IrrigationRecord[]> {
+    const res = await apiClient.get<{ success: boolean; data: IrrigationRecord[] }>(`/farms/${farmId}/irrigation/history`);
+    return res.data.data;
+  },
+
+  async getFarmActiveEquipment(farmId: string): Promise<FarmActiveEquipment> {
+    const res = await apiClient.get<{ success: boolean; data: FarmActiveEquipment }>(`/farms/${farmId}/equipment/active`);
+    return res.data.data;
+  },
+
+  async getFarmLayout(farmId: string): Promise<FarmLayoutResponse> {
+    const res = await apiClient.get<{ success: boolean; data: FarmLayoutResponse }>(`/farms/${farmId}/layout`);
+    return res.data.data;
+  },
+
+  async updateFarmLayout(farmId: string, layout: FarmLayoutUpdateRequest): Promise<FarmLayoutResponse> {
+    const res = await apiClient.put<{ success: boolean; data: FarmLayoutResponse }>(`/farms/${farmId}/layout`, layout);
+    return res.data.data;
+  },
+
+  async validateFarmLayout(farmId: string, layout: FarmLayoutUpdateRequest): Promise<SpatialValidationResult> {
+    const res = await apiClient.post<{ success: boolean; data: SpatialValidationResult }>(`/farms/${farmId}/layout/validate`, layout);
+    return res.data.data;
+  },
+
+  async resetFarmLayout(farmId: string): Promise<FarmLayoutResponse> {
+    const res = await apiClient.post<{ success: boolean; data: FarmLayoutResponse }>(`/farms/${farmId}/layout/reset`);
     return res.data.data;
   },
 };

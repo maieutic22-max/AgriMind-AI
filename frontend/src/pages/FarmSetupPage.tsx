@@ -60,25 +60,23 @@ export const FarmSetupPage: React.FC = () => {
   const [loadingFarms, setLoadingFarms] = useState<boolean>(false);
   const [listMessage, setListMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Farm creation state
-  const [farmName, setFarmName] = useState('Green Valley Farm');
-  const [stateName, setStateName] = useState('Maharashtra');
-  const [district, setDistrict] = useState('Nashik');
-  const [village, setVillage] = useState('Dindori');
-  const [address, setAddress] = useState('Survey No 142/B, Dindori Road');
-  const [description, setDescription] = useState('Sustainable viticulture and high-density orchard');
-  const [totalArea, setTotalArea] = useState<number>(8.5);
+  // Farm creation state (Clean unpopulated initial state - no silent defaults)
+  const [farmName, setFarmName] = useState('');
+  const [stateName, setStateName] = useState('');
+  const [district, setDistrict] = useState('');
+  const [village, setVillage] = useState('');
+  const [address, setAddress] = useState('');
+  const [description, setDescription] = useState('');
+  const [totalArea, setTotalArea] = useState<number>(5.0);
   const [areaUnit, setAreaUnit] = useState<'acres' | 'hectares'>('acres');
-  const [latitude, setLatitude] = useState<number | ''>(20.1985);
-  const [longitude, setLongitude] = useState<number | ''>(73.8324);
+  const [latitude, setLatitude] = useState<number | ''>('');
+  const [longitude, setLongitude] = useState<number | ''>('');
   const [isDetectingGps, setIsDetectingGps] = useState(false);
   const [gpsNotice, setGpsNotice] = useState<string | null>(null);
 
   // Plots state
   const [plots, setPlots] = useState<PlotFormItem[]>([
-    { id: '1', name: 'North Parcel', area_acres: 2.5, soil_type: 'Medium Black Clay Loam' },
-    { id: '2', name: 'Central Field', area_acres: 3.5, soil_type: 'Deep Black Cotton Soil' },
-    { id: '3', name: 'South Orchard', area_acres: 2.5, soil_type: 'Red Sandy Loam' },
+    { id: '1', name: 'Main Plot', area_acres: 5.0, soil_type: 'Medium Black Clay Loam' },
   ]);
 
   // Submission & feedback state
@@ -223,10 +221,10 @@ export const FarmSetupPage: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      const latNum = latitude !== '' ? Number(latitude) : 20.1985;
-      const lngNum = longitude !== '' ? Number(longitude) : 73.8324;
+      const latNum = latitude !== '' ? Number(latitude) : undefined;
+      const lngNum = longitude !== '' ? Number(longitude) : undefined;
 
-      const boundaryGeoJSON = {
+      const boundaryGeoJSON = latNum !== undefined && lngNum !== undefined ? {
         type: 'Polygon',
         coordinates: [
           [
@@ -245,6 +243,18 @@ export const FarmSetupPage: React.FC = () => {
           description: description.trim(),
           latitude: latNum,
           longitude: lngNum,
+          area_unit: areaUnit,
+          total_area: Number(totalArea),
+        },
+      } : {
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: [] },
+        properties: {
+          state: stateName.trim(),
+          district: district.trim(),
+          village: village.trim(),
+          address: address.trim(),
+          description: description.trim(),
           area_unit: areaUnit,
           total_area: Number(totalArea),
         },
@@ -939,6 +949,15 @@ export const FarmSetupPage: React.FC = () => {
                         </div>
                       )}
                     </div>
+
+                    {farm.is_location_consistent === false && farm.location_inconsistency_note && (
+                      <div className="mt-2.5 p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[10px] flex items-start gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                        <div>
+                          <strong className="font-semibold">GPS Inconsistency:</strong> {farm.location_inconsistency_note}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Farm Card Action Buttons */}

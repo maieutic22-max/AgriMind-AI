@@ -60,6 +60,7 @@ export type CropType =
   | 'Sugarcane'
   | 'Cotton'
   | 'Groundnut'
+  | 'Tomato'
   | 'Vegetables'
   | 'Fallow';
 
@@ -90,6 +91,11 @@ export interface Plot {
   irrigation_schedule?: string | null;
   soil_moisture?: number;
   soil_moisture_pct?: number | null;
+  pump_discharge_lph?: number | null;
+  last_irrigated_at?: string | null;
+  rotation_deg?: number | null;
+  row_spacing_m?: number | null;
+  row_direction_deg?: number | null;
   health_score?: number;
   polygon_coords?: unknown;
   status: string;
@@ -148,6 +154,9 @@ export interface CropGrowthPrediction {
   plot_id: string;
   plot_name: string;
   crop_type: string;
+  is_available?: boolean;
+  is_illustrative_3d?: boolean;
+  unavailability_reason?: string | null;
   crop_variety: string;
   scientific_name: string;
   planting_date: string;
@@ -212,6 +221,8 @@ export interface PlotAgriculturalInput {
   irrigation_type?: string;
   irrigation_schedule?: string;
   soil_moisture_pct?: number;
+  pump_discharge_lph?: number;
+  last_irrigated_at?: string;
 }
 
 export interface Farm {
@@ -230,7 +241,11 @@ export interface Farm {
   total_area?: number | null;
   area_unit?: 'acres' | 'hectares';
   boundary_geojson?: Record<string, unknown> | null;
+  layout_config?: Record<string, unknown> | null;
   plots_count: number;
+  is_gps_verified?: boolean;
+  is_location_consistent?: boolean;
+  location_inconsistency_note?: string | null;
   plots?: Plot[];
   created_at: string;
   updated_at: string;
@@ -602,6 +617,190 @@ export interface ScenarioGrowthComparisonResult {
     harvest_delta_summary: string;
   }>;
   transparency_notes: Record<string, string>;
+}
+
+// -------------------------------------------------------------
+// Smart Irrigation & Equipment Types
+// -------------------------------------------------------------
+export type IrrigationStatus =
+  | 'IRRIGATION_REQUIRED'
+  | 'IRRIGATION_RECOMMENDED_SOON'
+  | 'SUFFICIENT_MOISTURE'
+  | 'INITIAL_ESTIMATE_LOW_CONFIDENCE'
+  | 'RAINFALL_EXPECTED'
+  | 'INSUFFICIENT_DATA';
+
+export type IrrigationUrgency = 'CRITICAL' | 'MODERATE' | 'LOW' | 'NONE';
+
+export interface FieldIrrigationRecommendation {
+  plot_id: string;
+  plot_name: string;
+  crop_type: string;
+  crop_variety?: string | null;
+  growth_stage: string;
+  visual_3d_stage: string;
+  soil_type: string;
+  area_acres: number;
+  irrigation_type: string;
+  status: IrrigationStatus;
+  urgency: IrrigationUrgency;
+  confidence_level?: 'HIGH' | 'MEDIUM' | 'LOW_ASSUMED_BASELINE' | 'INSUFFICIENT_DATA';
+  data_provenance?: 'MEASURED_SOIL_TELEMETRY' | 'CALCULATED_WATER_BALANCE' | 'ASSUMED_BASELINE_INITIALIZATION' | 'MISSING_CROP_TYPE';
+  is_available?: boolean;
+  et0_mm_day: number;
+  kc: number;
+  etc_mm_day: number;
+  effective_rainfall_mm: number;
+  forecast_rain_next_48h_mm: number;
+  current_depletion_mm: number;
+  raw_mm: number;
+  taw_mm: number;
+  rooting_depth_m: number;
+  application_efficiency_pct: number;
+  net_irrigation_req_mm: number;
+  gross_irrigation_req_mm: number;
+  gross_irrigation_req_litres: number;
+  recommended_timing: string;
+  pump_discharge_lph?: number | null;
+  pump_duration_hours?: number | null;
+  pump_duration_minutes?: number | null;
+  next_assessment_hours: number;
+  deficit_or_surplus_litres: number;
+  soil_moisture_pct?: number | null;
+  last_irrigated_at?: string | null;
+  calculation_notes: string[];
+}
+
+export interface FarmIrrigationPlan {
+  farm_id: string;
+  farm_name: string;
+  generated_at: string;
+  total_farm_water_req_litres: number;
+  total_irrigable_acres: number;
+  summary: {
+    total_fields: number;
+    irrigation_required_count: number;
+    irrigation_recommended_soon_count: number;
+    sufficient_moisture_count: number;
+    rainfall_expected_count: number;
+    recommended_timing_window: string;
+  };
+  fields: FieldIrrigationRecommendation[];
+  weather_summary: {
+    current_temp?: number;
+    current_humidity?: number;
+    condition?: string;
+    forecast_rain_48h_mm: number;
+    data_source?: string;
+    is_fallback?: boolean;
+  };
+}
+
+export interface IrrigationRecordCreate {
+  water_applied_litres?: number;
+  water_applied_mm?: number;
+  duration_minutes?: number;
+  irrigation_method?: string;
+  source?: string;
+  applied_at?: string;
+  notes?: string;
+  soil_moisture_before?: number;
+  soil_moisture_after?: number;
+}
+
+export interface IrrigationRecord {
+  id: string;
+  field_id: string;
+  farm_id: string;
+  water_applied_litres?: number | null;
+  water_applied_mm?: number | null;
+  duration_minutes?: number | null;
+  irrigation_method?: string | null;
+  source: string;
+  applied_at: string;
+  notes?: string | null;
+  soil_moisture_before?: number | null;
+  soil_moisture_after?: number | null;
+  created_at: string;
+}
+
+export interface ActiveEquipmentItem {
+  booking_id: string;
+  equipment_id: string;
+  name: string;
+  category: string;
+  brand?: string | null;
+  model_name?: string | null;
+  image_url?: string | null;
+  start_date: string;
+  end_date: string;
+  status: string;
+  payment_status: string;
+}
+
+export interface FarmActiveEquipment {
+  farm_id: string;
+  active_equipment: ActiveEquipmentItem[];
+}
+
+// -------------------------------------------------------------
+// Farm Layout Editor & Spatial Engine Interfaces
+// -------------------------------------------------------------
+export interface PlacedAsset {
+  id: string;
+  type: string;
+  name?: string;
+  position: [number, number, number] | [number, number];
+  rotation?: number | [number, number, number];
+  scale?: number | [number, number, number];
+  metadata?: Record<string, unknown>;
+}
+
+export interface PlotLayoutItem {
+  id?: string;
+  name: string;
+  area_acres?: number;
+  crop_type?: string;
+  crop_variety?: string | null;
+  planting_date?: string | null;
+  irrigation_type?: string | null;
+  polygon_coords: unknown;
+  rotation_deg?: number;
+  row_spacing_m?: number;
+  row_direction_deg?: number;
+}
+
+export interface SpatialErrorItem {
+  code: string;
+  message: string;
+  entity_type: string;
+  entity_id?: string | null;
+  conflicting_entity_id?: string | null;
+  details?: Record<string, unknown>;
+}
+
+export interface SpatialValidationResult {
+  is_valid: boolean;
+  errors: SpatialErrorItem[];
+  warnings: string[];
+}
+
+export interface FarmLayoutResponse {
+  farm_id: string;
+  farm_name: string;
+  boundary_geojson?: Record<string, unknown> | null;
+  placed_assets: PlacedAsset[];
+  plots: Plot[];
+  validation: SpatialValidationResult;
+}
+
+export interface FarmLayoutUpdateRequest {
+  placed_assets: PlacedAsset[];
+  plots?: PlotLayoutItem[];
+  boundary_geojson?: Record<string, unknown> | null;
+  roads?: unknown[];
+  pipelines?: unknown[];
+  fences?: unknown[];
 }
 
 // Re-export Member 3 module types

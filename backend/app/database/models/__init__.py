@@ -1,5 +1,5 @@
 from app.database.models.user import User, FarmerProfile
-from app.database.models.farm import Farm, FarmField
+from app.database.models.farm import Farm, FarmField, IrrigationRecord
 from app.database.models.finance import Income, Expense, Loan, LoanRepayment
 from app.database.models.profitability import FarmSimulation
 from app.database.models.market import MandiPriceRecord
@@ -24,6 +24,7 @@ __all__ = [
     "FarmerProfile",
     "Farm",
     "FarmField",
+    "IrrigationRecord",
     "Income",
     "Expense",
     "Loan",

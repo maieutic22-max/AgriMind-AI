@@ -1,5 +1,5 @@
 import uuid
-from typing import List
+from typing import List, Optional
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 from app.database.connection import get_db
@@ -18,11 +18,20 @@ from app.modules.digital_twin.schemas import (
     PlotResponse,
     FarmWeatherResponse,
     CropGrowthPredictionResponse,
+    FieldIrrigationRecommendation,
+    FarmIrrigationPlanResponse,
+    IrrigationRecordCreate,
+    IrrigationRecordResponse,
+    FarmActiveEquipmentResponse,
+    FarmLayoutUpdateRequest,
+    FarmLayoutResponse,
+    SpatialValidationResponse,
 )
 from app.modules.digital_twin.farm_service import FarmService
 from app.modules.digital_twin.plot_service import PlotService
 from app.modules.digital_twin.weather_service import WeatherService
 from app.modules.digital_twin.growth_service import GrowthPredictionService
+from app.modules.digital_twin.irrigation_service import IrrigationService
 
 router = APIRouter(tags=["Digital Twin & Farm Management"])
 
@@ -44,11 +53,32 @@ def _to_plot_response(plot) -> PlotResponse:
         irrigation_type=getattr(plot, "irrigation_type", None) or "Drip Irrigation",
         irrigation_schedule=getattr(plot, "irrigation_schedule", None),
         soil_moisture_pct=float(plot.soil_moisture_pct) if getattr(plot, "soil_moisture_pct", None) is not None else None,
+        pump_discharge_lph=float(plot.pump_discharge_lph) if getattr(plot, "pump_discharge_lph", None) is not None else None,
+        last_irrigated_at=getattr(plot, "last_irrigated_at", None),
+        rotation_deg=float(getattr(plot, "rotation_deg", 0.0) or 0.0),
+        row_spacing_m=float(getattr(plot, "row_spacing_m", 0.8) or 0.8),
+        row_direction_deg=float(getattr(plot, "row_direction_deg", 0.0) or 0.0),
         polygon_coords=plot.polygon_coords,
         status=plot.status,
         created_at=plot.created_at,
         updated_at=plot.updated_at
     )
+
+def _check_location_consistency(state: Optional[str], district: Optional[str], village: Optional[str], location_name: Optional[str], lat: Optional[float], lon: Optional[float]):
+    if lat is None or lon is None:
+        return False, False, "Farm GPS coordinates are unconfigured. Please configure latitude and longitude in Farm Settings."
+
+    full_loc = f"{state or ''} {district or ''} {village or ''} {location_name or ''}".lower()
+
+    # Known geographical bounds checks
+    if any(k in full_loc for k in ["karnataka", "mudhol", "bijapur", "bagalkot"]):
+        if lat > 18.8:
+            return True, False, f"Location Inconsistency: Stored GPS coordinates ({lat:.4f}° N, {lon:.4f}° E) point to Maharashtra (near Nashik), whereas the farm's configured location is Karnataka. Mudhol, Karnataka coordinates are approximately 16.3400° N, 75.2800° E."
+
+    if "punjab" in full_loc and lat < 28.0:
+        return True, False, f"Location Inconsistency: Stored GPS coordinates ({lat:.4f}° N, {lon:.4f}° E) are south of Punjab (expected latitude ~30.0° - 32.5° N)."
+
+    return True, True, None
 
 def _extract_farm_properties(farm):
     props = {}
@@ -71,6 +101,14 @@ def _extract_farm_properties(farm):
 def _to_farm_response(farm) -> FarmResponse:
     plots_count = len(farm.fields) if hasattr(farm, "fields") and farm.fields is not None else 0
     props = _extract_farm_properties(farm)
+    is_gps, is_consistent, note = _check_location_consistency(
+        state=props["state"],
+        district=props["district"],
+        village=props["village"],
+        location_name=farm.location_name,
+        lat=props["latitude"],
+        lon=props["longitude"]
+    )
     return FarmResponse(
         id=farm.id,
         user_id=farm.user_id,
@@ -88,6 +126,9 @@ def _to_farm_response(farm) -> FarmResponse:
         area_unit=props["area_unit"],
         boundary_geojson=farm.boundary_geojson,
         plots_count=plots_count,
+        is_gps_verified=is_gps,
+        is_location_consistent=is_consistent,
+        location_inconsistency_note=note,
         created_at=farm.created_at,
         updated_at=farm.updated_at
     )
@@ -95,6 +136,14 @@ def _to_farm_response(farm) -> FarmResponse:
 def _to_farm_detail_response(farm) -> FarmDetailResponse:
     plots = [_to_plot_response(p) for p in (farm.fields or [])]
     props = _extract_farm_properties(farm)
+    is_gps, is_consistent, note = _check_location_consistency(
+        state=props["state"],
+        district=props["district"],
+        village=props["village"],
+        location_name=farm.location_name,
+        lat=props["latitude"],
+        lon=props["longitude"]
+    )
     return FarmDetailResponse(
         id=farm.id,
         user_id=farm.user_id,
@@ -113,6 +162,9 @@ def _to_farm_detail_response(farm) -> FarmDetailResponse:
         boundary_geojson=farm.boundary_geojson,
         plots_count=len(plots),
         plots=plots,
+        is_gps_verified=is_gps,
+        is_location_consistent=is_consistent,
+        location_inconsistency_note=note,
         created_at=farm.created_at,
         updated_at=farm.updated_at
     )
@@ -200,6 +252,132 @@ def delete_farm(
     FarmService.delete_farm(db=db, farm_id=farm_id, user=current_user)
     return MessageResponse(
         message=f"Farm '{farm_id}' and all associated plot records were successfully deleted"
+    )
+
+
+# =========================================================================
+# Farm 3D Layout Customization & Spatial Engine Endpoints
+# =========================================================================
+
+@router.get(
+    "/farms/{farm_id}/layout",
+    response_model=ApiResponse[FarmLayoutResponse],
+    summary="Retrieve farm 3D spatial layout, placed infrastructure, and collision validation"
+)
+def get_farm_layout(
+    farm_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    layout = FarmService.get_farm_layout(db=db, farm_id=farm_id, user=current_user)
+    return ApiResponse(
+        data=layout,
+        message="Farm layout retrieved successfully"
+    )
+
+@router.put(
+    "/farms/{farm_id}/layout",
+    response_model=ApiResponse[FarmLayoutResponse],
+    summary="Persist customized farm layout, placed assets, and updated plot geometries to PostgreSQL"
+)
+def update_farm_layout(
+    farm_id: uuid.UUID,
+    layout_in: FarmLayoutUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    layout = FarmService.update_farm_layout(
+        db=db,
+        farm_id=farm_id,
+        user=current_user,
+        layout_in=layout_in
+    )
+    return ApiResponse(
+        data=layout,
+        message="Farm layout persisted successfully"
+    )
+
+@router.post(
+    "/farms/{farm_id}/layout/validate",
+    response_model=ApiResponse[SpatialValidationResponse],
+    summary="Validate proposed 3D layout changes against collision, overlap, and boundary rules"
+)
+def validate_farm_layout(
+    farm_id: uuid.UUID,
+    layout_in: FarmLayoutUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    # Preview layout validation without persisting to database
+    farm = FarmService.get_farm_by_id(db=db, farm_id=farm_id, user=current_user)
+    boundary_poly = None
+    if layout_in.boundary_geojson or farm.boundary_geojson:
+        b_geo = layout_in.boundary_geojson or farm.boundary_geojson
+        if isinstance(b_geo, dict) and "coordinates" in b_geo:
+            from app.modules.digital_twin.spatial_engine import SpatialEngine
+            boundary_poly = SpatialEngine.parse_polygon_coords(b_geo["coordinates"])
+
+    plot_dicts = []
+    if layout_in.plots is not None:
+        for p in layout_in.plots:
+            plot_dicts.append({
+                "id": p.id or "new_plot",
+                "name": p.name,
+                "crop_type": p.crop_type or "Maize",
+                "polygon_coords": p.polygon_coords,
+                "rotation_deg": float(p.rotation_deg or 0.0),
+            })
+    else:
+        for f in farm.fields:
+            plot_dicts.append({
+                "id": str(f.id),
+                "name": f.name,
+                "crop_type": f.crop_type or "Maize",
+                "polygon_coords": f.polygon_coords,
+                "rotation_deg": float(f.rotation_deg or 0.0),
+            })
+
+    from app.modules.digital_twin.spatial_engine import SpatialEngine
+    val_result = SpatialEngine.validate_layout(
+        boundary_poly,
+        plot_dicts,
+        [a.model_dump(exclude_unset=True) for a in layout_in.placed_assets]
+    )
+
+    from app.modules.digital_twin.schemas import SpatialErrorSchema
+    return ApiResponse(
+        data=SpatialValidationResponse(
+            is_valid=val_result.is_valid,
+            errors=[
+                SpatialErrorSchema(
+                    code=e.code,
+                    message=e.message,
+                    entity_type=e.entity_type,
+                    entity_id=e.entity_id,
+                    conflicting_entity_id=e.conflicting_entity_id,
+                    details=e.details
+                )
+                for e in val_result.errors
+            ],
+            warnings=val_result.warnings
+        ),
+        message="Layout spatial validation completed"
+    )
+
+@router.post(
+    "/farms/{farm_id}/layout/reset",
+    response_model=ApiResponse[FarmLayoutResponse],
+    summary="Reset farm layout to default assets and plot alignment"
+)
+def reset_farm_layout(
+    farm_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    layout = FarmService.reset_farm_layout(db=db, farm_id=farm_id, user=current_user)
+    return ApiResponse(
+        data=layout,
+        message="Farm layout reset to default configuration"
     )
 
 
@@ -412,5 +590,129 @@ def update_plot_agriculture(
     return ApiResponse(
         data=_to_plot_response(plot),
         message="Agricultural parameters successfully updated"
+    )
+
+# -------------------------------------------------------------
+# Smart Irrigation & Water Management Endpoints
+# -------------------------------------------------------------
+@router.get(
+    "/farms/{farm_id}/irrigation",
+    response_model=ApiResponse[FarmIrrigationPlanResponse],
+    summary="Get integrated FAO-56 smart irrigation plan for all fields on a farm"
+)
+def get_farm_irrigation_plan(
+    farm_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    plan = IrrigationService.get_farm_irrigation_plan(db=db, farm_id=farm_id, current_user=current_user)
+    return ApiResponse(
+        data=plan,
+        message=f"Smart irrigation plan generated successfully for farm '{plan.farm_name}'"
+    )
+
+@router.get(
+    "/farms/{farm_id}/plots/{plot_id}/irrigation",
+    response_model=ApiResponse[FieldIrrigationRecommendation],
+    summary="Get detailed FAO-56 irrigation requirement and timing for a specific plot"
+)
+def get_plot_irrigation_recommendation(
+    farm_id: uuid.UUID,
+    plot_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    rec = IrrigationService.get_plot_irrigation(db=db, farm_id=farm_id, plot_id=plot_id, current_user=current_user)
+    return ApiResponse(
+        data=rec,
+        message=f"Irrigation recommendation calculated for parcel '{rec.plot_name}'"
+    )
+
+@router.post(
+    "/farms/{farm_id}/plots/{plot_id}/irrigation/record",
+    response_model=ApiResponse[IrrigationRecordResponse],
+    status_code=status.HTTP_201_CREATED,
+    summary="Log a completed irrigation event for a plot"
+)
+def log_plot_irrigation_event(
+    farm_id: uuid.UUID,
+    plot_id: uuid.UUID,
+    payload: IrrigationRecordCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    record = IrrigationService.log_irrigation_record(
+        db=db,
+        farm_id=farm_id,
+        plot_id=plot_id,
+        payload=payload,
+        current_user=current_user
+    )
+    return ApiResponse(
+        data=record,
+        message="Irrigation event logged and soil moisture state updated"
+    )
+
+@router.get(
+    "/farms/{farm_id}/plots/{plot_id}/irrigation/history",
+    response_model=ApiResponse[List[IrrigationRecordResponse]],
+    summary="Fetch past irrigation records for a plot"
+)
+def get_plot_irrigation_history(
+    farm_id: uuid.UUID,
+    plot_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    records = IrrigationService.get_irrigation_history(
+        db=db,
+        farm_id=farm_id,
+        plot_id=plot_id,
+        current_user=current_user
+    )
+    return ApiResponse(
+        data=records,
+        message=f"Retrieved {len(records)} irrigation record(s) for parcel"
+    )
+
+@router.get(
+    "/farms/{farm_id}/irrigation/history",
+    response_model=ApiResponse[List[IrrigationRecordResponse]],
+    summary="Fetch past irrigation records across all farm parcels"
+)
+def get_farm_irrigation_history(
+    farm_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    records = IrrigationService.get_irrigation_history(
+        db=db,
+        farm_id=farm_id,
+        plot_id=None,
+        current_user=current_user
+    )
+    return ApiResponse(
+        data=records,
+        message=f"Retrieved {len(records)} irrigation record(s) for farm"
+    )
+
+@router.get(
+    "/farms/{farm_id}/equipment/active",
+    response_model=ApiResponse[FarmActiveEquipmentResponse],
+    summary="Get active equipment bookings for farm within current rental window"
+)
+def get_farm_active_equipment(
+    farm_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    active_eq = IrrigationService.get_farm_active_equipment(
+        db=db,
+        farm_id=farm_id,
+        current_user=current_user
+    )
+    return ApiResponse(
+        data=active_eq,
+        message=f"Found {len(active_eq.active_equipment)} active rented machinery"
     )
 
