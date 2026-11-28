@@ -1,7 +1,10 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import { Plot, CropType, GrowthStage, CropGrowthPrediction } from '../../types';
+import { Plot, CropType, GrowthStage, CropGrowthPrediction, FieldIrrigationRecommendation } from '../../types';
+import { CropGrowthEngine } from './crops/CropGrowthEngine';
+import { GlobalTextures } from './shaders/ProceduralTextures';
 
 interface CropFieldProps {
   plot: Plot;
@@ -10,9 +13,12 @@ interface CropFieldProps {
   onSelect: (plot: Plot) => void;
   showCrops?: boolean;
   showLabels?: boolean;
+  showIrrigationPipes?: boolean;
   timelineStageOverride?: GrowthStage | null;
   cropPrediction?: CropGrowthPrediction | null;
+  irrigationRecommendation?: FieldIrrigationRecommendation | null;
   isWetSoil?: boolean;
+  showUndergroundPods?: boolean;
 }
 
 // Soil color palettes based on actual soil classification
@@ -24,16 +30,15 @@ const SOIL_PALETTE: Record<string, { base: string; furrow: string; roughness: nu
   'Laterite Clay': { base: '#7c3a27', furrow: '#542417', roughness: 0.94 },
 };
 
-// Default crop assignment if plot doesn't have an explicit crop
 const DEFAULT_CROPS: CropType[] = [
   'Maize',
-  'Soybean',
   'Rice',
   'Wheat',
-  'Sugarcane',
   'Cotton',
+  'Sugarcane',
   'Groundnut',
-  'Vegetables',
+  'Soybean',
+  'Tomato',
 ];
 
 export const CropField: React.FC<CropFieldProps> = ({
@@ -43,23 +48,33 @@ export const CropField: React.FC<CropFieldProps> = ({
   onSelect,
   showCrops = true,
   showLabels = true,
+  showIrrigationPipes = true,
   timelineStageOverride = null,
   cropPrediction = null,
+  irrigationRecommendation = null,
   isWetSoil = false,
+  showUndergroundPods = false,
 }) => {
   const [isHovered, setHovered] = useState(false);
-  const instancedMeshRef = useRef<THREE.InstancedMesh>(null);
+  const bodyInstancedRef = useRef<THREE.InstancedMesh>(null);
+  const fruitInstancedRef = useRef<THREE.InstancedMesh>(null);
+  const sprinklerPointsRef = useRef<THREE.Points>(null);
 
-  // Derive agricultural attributes
-  const cropType: CropType = (plot.crop_type as CropType) || DEFAULT_CROPS[index % DEFAULT_CROPS.length];
-  const effectiveGrowthStage: GrowthStage =
-    timelineStageOverride ||
-    (cropPrediction?.visual_3d_stage as GrowthStage) ||
-    (plot.growth_stage as GrowthStage) ||
-    'Vegetative';
+  // Derive crop variety
+  const cropType: string = (plot.crop_type as string) || DEFAULT_CROPS[index % DEFAULT_CROPS.length];
 
+  // Derive biological stage index (0 to 7)
+  const stageIndex = useMemo(() => {
+    return CropGrowthEngine.getBiologicalStageIndex(plot, cropPrediction, timelineStageOverride);
+  }, [plot, cropPrediction, timelineStageOverride]);
+
+  // Retrieve cached biological geometry
+  const cropModel = useMemo(() => {
+    return CropGrowthEngine.getCachedCropGeometry(cropType, stageIndex, showUndergroundPods);
+  }, [cropType, stageIndex, showUndergroundPods]);
+
+  // Soil appearance
   const rawSoil = SOIL_PALETTE[plot.soil_type || ''] || SOIL_PALETTE['Medium Black Clay Loam'];
-  // If raining / wet soil, darken soil base color and give it a glossy damp sheen
   const soilInfo = useMemo(() => {
     if (isWetSoil) {
       return {
@@ -77,11 +92,12 @@ export const CropField: React.FC<CropFieldProps> = ({
     };
   }, [isWetSoil, rawSoil]);
 
-  // Calculate field dimensions and centroid
-  const { width, depth, center } = useMemo(() => {
+  // Calculate field dimensions, rotation, and centroid
+  const { width, depth, center, rotationRad } = useMemo(() => {
     const rawCoords = plot.polygon_coords;
+    const rotDeg = Number(plot.rotation_deg || 0);
+    const rotRad = (rotDeg * Math.PI) / 180;
 
-    // Check if custom 2D polygon vertices exist
     if (Array.isArray(rawCoords) && rawCoords.length >= 3 && Array.isArray(rawCoords[0])) {
       const pts = rawCoords as number[][];
       let minX = Infinity;
@@ -100,18 +116,31 @@ export const CropField: React.FC<CropFieldProps> = ({
         cz += p[1];
       });
 
-      const w = Math.max(4, maxX - minX);
+      const w = Math.max(4.0, maxX - minX);
       const d = Math.max(3.5, maxZ - minZ);
       return {
         width: w,
         depth: d,
         center: [cx / pts.length, cz / pts.length] as [number, number],
+        rotationRad: rotRad,
       };
     }
 
-    // Default arranged layout for farms
-    const w = Math.max(4.5, Math.sqrt(plot.area_acres * 12));
-    const d = Math.max(4.0, (plot.area_acres * 12) / w);
+    if (typeof rawCoords === 'object' && rawCoords !== null) {
+      const obj = rawCoords as Record<string, unknown>;
+      if (Array.isArray(obj.center) && typeof obj.width === 'number' && typeof obj.depth === 'number') {
+        return {
+          width: Math.max(4.0, Number(obj.width)),
+          depth: Math.max(3.5, Number(obj.depth)),
+          center: [Number(obj.center[0]), Number(obj.center[1])] as [number, number],
+          rotationRad: rotRad,
+        };
+      }
+    }
+
+    // Default layout placement
+    const w = Math.max(4.5, Math.sqrt((plot.area_acres || 1) * 12));
+    const d = Math.max(4.0, ((plot.area_acres || 1) * 12) / w);
     const col = index % 3;
     const row = Math.floor(index / 3);
     const offsetX = col * 8.5 - 8.5;
@@ -121,344 +150,271 @@ export const CropField: React.FC<CropFieldProps> = ({
       width: w,
       depth: d,
       center: [offsetX, offsetZ] as [number, number],
+      rotationRad: rotRad,
     };
   }, [plot, index]);
 
-  // Create crop plant geometry and material specific to crop variety and developmental stage
-  const { cropGeometry, cropMaterial, rowSpacing, plantSpacing } = useMemo(() => {
-    let geom: THREE.BufferGeometry;
-    let color = '#22c55e';
-    let rSpacing = 0.9;
-    let pSpacing = 0.7;
+  // Deterministic plant positions
+  const plantTransforms = useMemo(() => {
+    return CropGrowthEngine.generateDeterministicPlantLayout(
+      width,
+      depth,
+      cropModel.rowSpacing,
+      cropModel.plantSpacing,
+      plot.id
+    );
+  }, [width, depth, cropModel, plot.id]);
 
-    switch (cropType) {
-      case 'Maize':
-        // Maize: slender stalk with stage-dependent reproductive features
-        if (effectiveGrowthStage === 'Flowering') {
-          // Tall stalk with pale yellow tassel
-          geom = new THREE.ConeGeometry(0.08, 1.45, 6);
-          color = '#eab308';
-        } else if (effectiveGrowthStage === 'Maturity') {
-          // Heavy golden stalk with golden ears
-          geom = new THREE.CylinderGeometry(0.05, 0.07, 1.4, 6);
-          color = '#ca8a04';
-        } else if (effectiveGrowthStage === 'Seedling') {
-          // Tender green shoot
-          geom = new THREE.ConeGeometry(0.04, 0.45, 4);
-          color = '#4ade80';
-        } else {
-          // Vigorous green vegetative stalk
-          geom = new THREE.CylinderGeometry(0.04, 0.06, 1.35, 6);
-          color = '#15803d';
-        }
-        rSpacing = 1.1;
-        pSpacing = 0.8;
-        break;
-
-      case 'Soybean':
-        // Bushy legume crop with trifoliate clusters
-        if (effectiveGrowthStage === 'Flowering') {
-          geom = new THREE.DodecahedronGeometry(0.32, 1);
-          color = '#22c55e';
-        } else if (effectiveGrowthStage === 'Maturity') {
-          // Senescent golden brown pods
-          geom = new THREE.DodecahedronGeometry(0.3, 1);
-          color = '#a16207';
-        } else if (effectiveGrowthStage === 'Seedling') {
-          geom = new THREE.SphereGeometry(0.12, 5, 5);
-          color = '#86efac';
-        } else {
-          geom = new THREE.DodecahedronGeometry(0.3, 1);
-          color = '#16a34a';
-        }
-        rSpacing = 0.85;
-        pSpacing = 0.65;
-        break;
-
-      case 'Rice':
-        // Paddy rice: fine tillers transitioning to golden arching panicles
-        if (effectiveGrowthStage === 'Flowering') {
-          geom = new THREE.ConeGeometry(0.19, 0.95, 5);
-          color = '#a3e635';
-        } else if (effectiveGrowthStage === 'Maturity') {
-          geom = new THREE.ConeGeometry(0.22, 1.0, 5);
-          color = '#eab308';
-        } else if (effectiveGrowthStage === 'Seedling') {
-          geom = new THREE.ConeGeometry(0.08, 0.35, 4);
-          color = '#84cc16';
-        } else {
-          geom = new THREE.ConeGeometry(0.16, 0.9, 5);
-          color = '#16a34a';
-        }
-        rSpacing = 0.65;
-        pSpacing = 0.55;
-        break;
-
-      case 'Wheat':
-        // Wheat: slender tillers with golden awned heads
-        if (effectiveGrowthStage === 'Flowering') {
-          geom = new THREE.CylinderGeometry(0.025, 0.035, 1.15, 5);
-          color = '#bef264';
-        } else if (effectiveGrowthStage === 'Maturity' || effectiveGrowthStage === 'Harvested') {
-          geom = new THREE.CylinderGeometry(0.03, 0.04, 1.1, 5);
-          color = '#d97706'; // Golden amber ripe wheat
-        } else if (effectiveGrowthStage === 'Seedling') {
-          geom = new THREE.CylinderGeometry(0.015, 0.02, 0.4, 4);
-          color = '#4ade80';
-        } else {
-          geom = new THREE.CylinderGeometry(0.025, 0.03, 1.05, 5);
-          color = '#22c55e';
-        }
-        rSpacing = 0.55;
-        pSpacing = 0.45;
-        break;
-
-      case 'Sugarcane':
-        // Tall dense thick stalks
-        geom = new THREE.CylinderGeometry(0.07, 0.08, 2.2, 6);
-        color = effectiveGrowthStage === 'Maturity' ? '#3f6212' : '#14532d';
-        rSpacing = 1.2;
-        pSpacing = 0.75;
-        break;
-
-      case 'Cotton':
-        // Bushy canopy: bursting white fluffy cotton bolls in maturity
-        if (effectiveGrowthStage === 'Maturity') {
-          geom = new THREE.DodecahedronGeometry(0.38, 1);
-          color = '#f8fafc'; // Distinct white opened cotton bolls
-        } else if (effectiveGrowthStage === 'Flowering') {
-          geom = new THREE.DodecahedronGeometry(0.34, 1);
-          color = '#fef08a'; // Creamy blossoms
-        } else if (effectiveGrowthStage === 'Seedling') {
-          geom = new THREE.SphereGeometry(0.12, 5, 5);
-          color = '#86efac';
-        } else {
-          geom = new THREE.DodecahedronGeometry(0.35, 1);
-          color = '#166534';
-        }
-        rSpacing = 1.0;
-        pSpacing = 0.85;
-        break;
-
-      case 'Groundnut':
-        // Low spreading ground cover
-        geom = new THREE.ConeGeometry(0.28, 0.35, 6);
-        color = effectiveGrowthStage === 'Maturity' ? '#ca8a04' : '#15803d';
-        rSpacing = 0.75;
-        pSpacing = 0.6;
-        break;
-
-      case 'Vegetables':
-      default:
-        geom = new THREE.SphereGeometry(0.25, 6, 6);
-        color = effectiveGrowthStage === 'Maturity' ? '#16a34a' : '#4ade80';
-        rSpacing = 0.85;
-        pSpacing = 0.65;
-        break;
-    }
-
-    const mat = new THREE.MeshStandardMaterial({
-      color,
-      roughness: 0.75,
-      metalness: 0.05,
+  // GPU Wind Materials
+  const { bodyMaterial, fruitMaterial } = useMemo(() => {
+    const bMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.8,
+      side: THREE.DoubleSide,
+    });
+    const fMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.6,
+      side: THREE.DoubleSide,
     });
 
-    return { cropGeometry: geom, cropMaterial: mat, rowSpacing: rSpacing, plantSpacing: pSpacing };
-  }, [cropType, effectiveGrowthStage]);
+    CropGrowthEngine.applyWindShader(bMat, 0.05);
+    CropGrowthEngine.applyWindShader(fMat, 0.06);
 
-  // Compute stage-dependent scale
-  const stageScale = useMemo(() => {
-    switch (effectiveGrowthStage) {
-      case 'Preparation':
-        return 0; // Plowed furrows only, no crops
-      case 'Seedling':
-        return 0.3;
-      case 'Vegetative':
-        return 0.7;
-      case 'Flowering':
-        return 0.9;
-      case 'Maturity':
-        return 1.0;
-      case 'Harvested':
-        return 0.2; // Dry stubble
-    }
-  }, [effectiveGrowthStage]);
+    return { bodyMaterial: bMat, fruitMaterial: fMat };
+  }, []);
 
-  // Populate InstancedMesh transform matrices for crops across the field
-  const { instanceCount, matrices } = useMemo(() => {
-    if (!showCrops || stageScale === 0) {
-      return { instanceCount: 0, matrices: [] };
-    }
-
-    const matList: THREE.Matrix4[] = [];
-    const dummy = new THREE.Object3D();
-    const halfW = width / 2 - 0.4;
-    const halfD = depth / 2 - 0.4;
-
-    for (let x = -halfW; x <= halfW; x += rowSpacing) {
-      for (let z = -halfD; z <= halfD; z += plantSpacing) {
-        // Subtle natural jitter to avoid robotic alignment
-        const jitterX = (Math.random() - 0.5) * 0.12;
-        const jitterZ = (Math.random() - 0.5) * 0.12;
-        const plantHeightScale = stageScale * (0.85 + Math.random() * 0.3);
-
-        const basePlantHeight =
-          cropType === 'Sugarcane' ? 2.2 : cropType === 'Maize' ? 1.4 : cropType === 'Wheat' ? 1.1 : 0.8;
-
-        dummy.position.set(x + jitterX, basePlantHeight * plantHeightScale * 0.5 + 0.08, z + jitterZ);
-        dummy.scale.set(plantHeightScale, plantHeightScale, plantHeightScale);
-        dummy.rotation.y = (Math.random() - 0.5) * 0.8;
-        dummy.updateMatrix();
-
-        matList.push(dummy.matrix.clone());
-      }
-    }
-
-    return { instanceCount: matList.length, matrices: matList };
-  }, [showCrops, stageScale, width, depth, rowSpacing, plantSpacing, cropType]);
-
-  // Apply matrices to the InstancedMesh
+  // Update InstancedMesh matrices
   useEffect(() => {
-    if (!instancedMeshRef.current || matrices.length === 0) return;
-    matrices.forEach((mat, i) => {
-      instancedMeshRef.current?.setMatrixAt(i, mat);
-    });
-    instancedMeshRef.current.instanceMatrix.needsUpdate = true;
-  }, [matrices]);
+    const dummy = new THREE.Object3D();
+    const count = plantTransforms.length;
 
-  // Agricultural soil furrows
-  const furrowLines = useMemo(() => {
-    const lines: number[] = [];
-    const halfW = width / 2;
-    for (let x = -halfW + 0.3; x < halfW; x += rowSpacing) {
-      lines.push(x);
+    if (bodyInstancedRef.current) {
+      for (let i = 0; i < count; i++) {
+        const pt = plantTransforms[i];
+        dummy.position.copy(pt.position);
+        dummy.rotation.copy(pt.rotation);
+        dummy.scale.copy(pt.scale);
+        dummy.updateMatrix();
+        bodyInstancedRef.current.setMatrixAt(i, dummy.matrix);
+      }
+      bodyInstancedRef.current.instanceMatrix.needsUpdate = true;
     }
-    return lines;
-  }, [width, rowSpacing]);
+
+    if (fruitInstancedRef.current) {
+      for (let i = 0; i < count; i++) {
+        const pt = plantTransforms[i];
+        dummy.position.copy(pt.position);
+        dummy.rotation.copy(pt.rotation);
+        dummy.scale.copy(pt.scale);
+        dummy.updateMatrix();
+        fruitInstancedRef.current.setMatrixAt(i, dummy.matrix);
+      }
+      fruitInstancedRef.current.instanceMatrix.needsUpdate = true;
+    }
+  }, [plantTransforms, cropModel]);
+
+  // Dynamic frame loop for wind animation & rotating sprinkler particles
+  useFrame((state) => {
+    const elapsed = state.clock.getElapsedTime();
+
+    // Update wind uniform on materials
+    const u = (bodyMaterial as unknown as { uniforms?: Record<string, { value: number }> }).uniforms;
+    if (u?.uWindTime) u.uWindTime.value = elapsed;
+
+    // Sprinkler droplet rotation animation
+    if (sprinklerPointsRef.current && sprinklerPointsRef.current.visible) {
+      const posAttr = sprinklerPointsRef.current.geometry.attributes.position;
+      const arr = posAttr.array as Float32Array;
+      const numDroplets = 80;
+      for (let j = 0; j < numDroplets; j++) {
+        const u = (elapsed * 0.9 + j / numDroplets) % 1;
+        const ang = elapsed * 2.0 + j * 0.15;
+        const rad = 3.5 * u;
+        const idx = j * 3;
+        arr[idx] = Math.cos(ang) * rad;
+        arr[idx + 1] = 0.8 + 2.5 * u - 4.5 * u * u; // Parabolic spray arc
+        arr[idx + 2] = Math.sin(ang) * rad;
+      }
+      posAttr.needsUpdate = true;
+    }
+  });
+
+  // Irrigation system selection
+  const isDrip = /drip/i.test(plot.irrigation_type || 'Drip Irrigation');
+  const isSprinkler = /sprinkler/i.test(plot.irrigation_type || '');
+  const needsIrrigation =
+    irrigationRecommendation &&
+    (irrigationRecommendation.urgency === 'CRITICAL' ||
+      irrigationRecommendation.urgency === 'MODERATE');
+
+  // Cultivated soil procedural texture
+  const soilTexture = useMemo(() => {
+    const t = GlobalTextures.farmSoil;
+    t.repeat.set(Math.max(1, width / 2.5), Math.max(1, depth / 2.5));
+    return t;
+  }, [width, depth]);
+
+  // Drip lines geometry
+  const dripLinesGeometry = useMemo(() => {
+    const points: number[] = [];
+    const numRows = Math.max(2, Math.floor(depth / cropModel.rowSpacing));
+    const halfW = width / 2;
+    const halfD = depth / 2;
+
+    for (let r = 0; r < numRows; r++) {
+      const z = -halfD + (r + 0.5) * (depth / numRows);
+      points.push(-halfW, 0.08, z, halfW, 0.08, z);
+    }
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    return geom;
+  }, [width, depth, cropModel.rowSpacing]);
 
   return (
-    <group position={[center[0], 0, center[1]]}>
-      {/* 1. Base Agricultural Soil Bed (Damp/Wet reflective if raining) */}
-      <mesh
-        rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, 0.04, 0]}
-        receiveShadow
-        onClick={(e) => {
-          e.stopPropagation();
-          onSelect(plot);
-        }}
-        onPointerOver={(e) => {
-          e.stopPropagation();
-          setHovered(true);
-        }}
-        onPointerOut={(e) => {
-          e.stopPropagation();
-          setHovered(false);
-        }}
-      >
+    <group
+      position={[center[0], 0, center[1]]}
+      rotation={[0, rotationRad, 0]}
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelect(plot);
+      }}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHovered(true);
+      }}
+      onPointerOut={() => setHovered(false)}
+    >
+      {/* 1. Cultivated Soil Bed (Base Plane with Furrows) */}
+      <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[width, depth]} />
         <meshStandardMaterial
+          map={soilTexture}
           color={soilInfo.base}
           roughness={soilInfo.roughness}
           metalness={soilInfo.metalness}
-          emissive={isSelected ? '#15803d' : isHovered ? '#047857' : '#000000'}
-          emissiveIntensity={isSelected ? 0.35 : isHovered ? 0.2 : 0}
         />
       </mesh>
 
-      {/* 2. Linear Plowed Furrow Ridges */}
-      {furrowLines.map((xPos, idx) => (
-        <mesh
-          key={`furrow-${idx}`}
-          position={[xPos, 0.05, 0]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          receiveShadow
-        >
-          <planeGeometry args={[0.08, depth - 0.2]} />
-          <meshStandardMaterial color={soilInfo.furrow} roughness={soilInfo.roughness} />
-        </mesh>
-      ))}
-
-      {/* 3. Raised Earthen Boundary Bund ("Medh") encircling plot */}
-      <group position={[0, 0.06, 0]}>
+      {/* 2. Raised Soil Bund Perimeter */}
+      <group position={[0, 0.1, 0]}>
         {/* North Bund */}
-        <mesh position={[0, 0, -depth / 2]} receiveShadow>
-          <boxGeometry args={[width + 0.3, 0.12, 0.28]} />
-          <meshStandardMaterial color={isWetSoil ? '#382a20' : '#544332'} roughness={0.92} />
+        <mesh position={[0, 0, -depth / 2]} castShadow receiveShadow>
+          <boxGeometry args={[width + 0.3, 0.2, 0.35]} />
+          <meshStandardMaterial color={soilInfo.furrow} roughness={0.98} />
         </mesh>
         {/* South Bund */}
-        <mesh position={[0, 0, depth / 2]} receiveShadow>
-          <boxGeometry args={[width + 0.3, 0.12, 0.28]} />
-          <meshStandardMaterial color={isWetSoil ? '#382a20' : '#544332'} roughness={0.92} />
+        <mesh position={[0, 0, depth / 2]} castShadow receiveShadow>
+          <boxGeometry args={[width + 0.3, 0.2, 0.35]} />
+          <meshStandardMaterial color={soilInfo.furrow} roughness={0.98} />
         </mesh>
         {/* West Bund */}
-        <mesh position={[-width / 2, 0, 0]} receiveShadow>
-          <boxGeometry args={[0.28, 0.12, depth + 0.3]} />
-          <meshStandardMaterial color={isWetSoil ? '#382a20' : '#544332'} roughness={0.92} />
+        <mesh position={[-width / 2, 0, 0]} castShadow receiveShadow>
+          <boxGeometry args={[0.35, 0.2, depth + 0.3]} />
+          <meshStandardMaterial color={soilInfo.furrow} roughness={0.98} />
         </mesh>
         {/* East Bund */}
-        <mesh position={[width / 2, 0, 0]} receiveShadow>
-          <boxGeometry args={[0.28, 0.12, depth + 0.3]} />
-          <meshStandardMaterial color={isWetSoil ? '#382a20' : '#544332'} roughness={0.92} />
+        <mesh position={[width / 2, 0, 0]} castShadow receiveShadow>
+          <boxGeometry args={[0.35, 0.2, depth + 0.3]} />
+          <meshStandardMaterial color={soilInfo.furrow} roughness={0.98} />
         </mesh>
       </group>
 
-      {/* 4. Instanced Crop Rows (High Performance WebGL) */}
-      {showCrops && instanceCount > 0 && (
-        <instancedMesh
-          ref={instancedMeshRef}
-          args={[cropGeometry, cropMaterial, instanceCount]}
-          castShadow
-          receiveShadow
-        />
+      {/* 3. Selection & Hover Highlight Boundary Wire */}
+      {(isSelected || isHovered) && (
+        <lineSegments position={[0, 0.15, 0]}>
+          <edgesGeometry args={[new THREE.BoxGeometry(width + 0.4, 0.25, depth + 0.4)]} />
+          <lineBasicMaterial
+            color={isSelected ? '#10b981' : '#38bdf8'}
+            linewidth={2}
+          />
+        </lineSegments>
       )}
 
-      {/* 5. Selected Plot Highlight Ring */}
-      {isSelected && (
-        <group position={[0, 0.15, 0]}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[Math.min(width, depth) * 0.45, Math.min(width, depth) * 0.45 + 0.12, 32]} />
-            <meshBasicMaterial color="#22c55e" transparent opacity={0.8} />
-          </mesh>
-        </group>
+      {/* 4. Biological Crop Foliage & Stems (InstancedMesh) */}
+      {showCrops && stageIndex > 0 && (
+        <>
+          <instancedMesh
+            ref={bodyInstancedRef}
+            args={[cropModel.bodyGeometry, bodyMaterial, plantTransforms.length]}
+            castShadow
+            receiveShadow
+          />
+
+          {/* Fruit / Inflorescence / Ear / Boll / Cob InstancedMesh (Visible at stages 4, 5, 6) */}
+          {stageIndex >= 4 && stageIndex < 7 && (
+            <instancedMesh
+              ref={fruitInstancedRef}
+              args={[cropModel.fruitGeometry, fruitMaterial, plantTransforms.length]}
+              castShadow
+            />
+          )}
+        </>
       )}
 
-      {/* 6. Clean Interactive 3D Label / Tooltip */}
+      {/* 5. Irrigation Infrastructure Visualizers */}
+      {showIrrigationPipes && (
+        <>
+          {/* Lateral Drip Irrigation Lines */}
+          {isDrip && (
+            <lineSegments geometry={dripLinesGeometry}>
+              <lineBasicMaterial color={isWetSoil ? '#38bdf8' : '#1e293b'} linewidth={1.5} />
+            </lineSegments>
+          )}
+
+          {/* Rotating Sprinkler Risers & Water Spray */}
+          {isSprinkler && (
+            <group position={[0, 0, 0]}>
+              <mesh position={[0, 0.75, 0]} castShadow>
+                <cylinderGeometry args={[0.03, 0.03, 1.5, 8]} />
+                <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.3} />
+              </mesh>
+              {/* Droplet Particle Arcs */}
+              <points ref={sprinklerPointsRef} visible={Boolean(isWetSoil || needsIrrigation)}>
+                <bufferGeometry>
+                  <bufferAttribute
+                    attach="attributes-position"
+                    args={[new Float32Array(80 * 3), 3]}
+                  />
+                </bufferGeometry>
+                <pointsMaterial
+                  color="#7dd3fc"
+                  size={0.08}
+                  transparent
+                  opacity={0.85}
+                  depthWrite={false}
+                />
+              </points>
+            </group>
+          )}
+        </>
+      )}
+
+      {/* 6. Floating 3D Field Label & Irrigation Badges */}
       {showLabels && (
         <Html
-          position={[0, 1.2, 0]}
+          position={[0, cropModel.height + 0.6, 0]}
           center
           distanceFactor={18}
-          zIndexRange={[100, 0]}
+          className="pointer-events-none select-none transition-all"
         >
           <div
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelect(plot);
-            }}
-            className={`cursor-pointer transition-all duration-200 select-none whitespace-nowrap px-2.5 py-1.5 rounded-xl border shadow-md flex items-center gap-1.5 ${
+            className={`px-2.5 py-1 rounded-lg backdrop-blur-md text-[11px] font-bold shadow-lg border flex items-center gap-1.5 whitespace-nowrap ${
               isSelected
-                ? 'bg-emerald-950/90 text-white border-emerald-400 ring-2 ring-emerald-500/50 scale-110'
-                : isHovered
-                ? 'bg-white/95 text-slate-900 border-emerald-500 scale-105'
-                : 'bg-white/85 backdrop-blur-xs text-slate-800 border-slate-300/80 hover:bg-white'
+                ? 'bg-emerald-950/90 text-emerald-200 border-emerald-500/50 ring-2 ring-emerald-500/30'
+                : 'bg-slate-900/85 text-slate-200 border-white/10'
             }`}
           >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                effectiveGrowthStage === 'Preparation'
-                  ? 'bg-amber-600'
-                  : effectiveGrowthStage === 'Harvested'
-                  ? 'bg-stone-400'
-                  : 'bg-emerald-500'
-              }`}
-            />
-            <div className="flex flex-col text-left">
-              <span className="text-[11px] font-bold leading-tight">{plot.name}</span>
-              <span className="text-[9px] text-slate-500 leading-tight">
-                {cropType} · {effectiveGrowthStage} {cropPrediction ? `(${cropPrediction.growth_progress_pct}%)` : `· ${plot.area_acres} ac`}
+            <span>{plot.name}</span>
+            <span className="text-[9px] px-1.5 py-0.2 rounded bg-white/10 text-emerald-300 font-normal">
+              {cropType}
+            </span>
+            {needsIrrigation && (
+              <span className="text-[9px] px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                Irrigate
               </span>
-            </div>
+            )}
           </div>
         </Html>
       )}

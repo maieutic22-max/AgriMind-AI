@@ -15,6 +15,7 @@ import {
   X,
   Compass,
   Sliders,
+  Droplets,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -35,6 +36,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       items: [
         { to: '/farm-setup', label: 'Farm Setup & Plots', icon: Compass },
         { to: '/digital-twin', label: '3D Digital Twin', icon: Box },
+        { to: '/smart-irrigation', label: 'Smart Irrigation', icon: Droplets },
         { to: '/what-if', label: 'What-If Simulator', icon: Sliders },
       ],
     },

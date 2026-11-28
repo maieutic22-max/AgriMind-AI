@@ -386,6 +386,7 @@ class GrowthPredictionService:
         longitude: Optional[float],
         irrigation_type: Optional[str] = "Drip Irrigation",
         soil_type: Optional[str] = "Medium Black Clay Loam",
+        is_simulation: bool = False,
     ) -> Dict[str, Any]:
         """
         Calculates realistic crop phenological progress using pure thermal GDD:
@@ -395,6 +396,80 @@ class GrowthPredictionService:
         4. Long-Term Projection: Projected forward to maturity using crop-specific seasonal GDD rates.
         Thermal accumulation is decoupled from water and soil stress factors.
         """
+        today = date.today()
+        live_weather = WeatherService.get_farm_weather(latitude, longitude)
+
+        # 0. Check crop type
+        if not crop_type or crop_type.strip() == "":
+            return {
+                "plot_id": plot_id,
+                "plot_name": plot_name,
+                "crop_type": "Unspecified Crop",
+                "crop_variety": crop_variety or "Unspecified Cultivar",
+                "scientific_name": "N/A",
+                "planting_date": "Not recorded",
+                "has_real_planting_date": False,
+                "is_available": False,
+                "is_illustrative_3d": True,
+                "unavailability_reason": "Crop type not configured for this plot",
+                "days_after_planting": 0,
+                "thermal_parameters": {
+                    "base_temperature_c": 10.0,
+                    "upper_temperature_c": 30.0,
+                    "accumulated_gdd": 0.0,
+                    "historical_gdd": 0.0,
+                    "historical_days_analyzed": 0,
+                    "required_maturity_gdd": 0.0,
+                    "daily_gdd_rate": 0.0,
+                    "forecast_7d_gdd": 0.0,
+                    "is_available": False,
+                },
+                "growth_progress_pct": 0.0,
+                "current_growth_stage": "Crop Type Required",
+                "visual_3d_stage": "Vegetative",
+                "stage_description": "Crop type is not specified for this plot. Configure crop type in Plot Settings to calculate thermal GDD accumulation and phenological stages.",
+                "predicted_milestone_dates": {},
+                "harvest_window": {
+                    "start_date": "Unavailable",
+                    "end_date": "Unavailable",
+                    "days_until_harvest": 0,
+                    "total_crop_duration_days": 0,
+                    "harvest_readiness": "PENDING_CROP_SELECTION",
+                },
+                "timeline_milestones": [],
+                "weather_summary": {
+                    "temperature": live_weather.get("current", {}).get("temperature", 25.0),
+                    "condition": live_weather.get("current", {}).get("condition", "Fair"),
+                    "humidity": live_weather.get("current", {}).get("humidity_pct", 50),
+                    "precipitation_mm": live_weather.get("current", {}).get("precipitation_mm", 0.0),
+                    "wind_speed_kmh": live_weather.get("current", {}).get("wind_speed_kmh", 0.0),
+                    "data_source": live_weather.get("data_source", "Weather Telemetry"),
+                    "is_fallback": live_weather.get("is_fallback", False),
+                },
+                "data_sources": {
+                    "historical_weather_source": "None (Pending Crop Configuration)",
+                    "historical_days_count": 0,
+                    "is_historical_fallback": False,
+                    "forecast_weather_source": live_weather.get("data_source", "Open-Meteo"),
+                    "phenology_model_reference": "None",
+                    "confidence_tier": "UNAVAILABLE_NO_CROP",
+                },
+                "agronomic_insights": [
+                    {
+                        "category": "Setup Required",
+                        "severity": "WARNING",
+                        "title": "Crop Type Required",
+                        "detail": "Select a crop type in Plot Settings to calculate growth stages, thermal GDD, and water requirements.",
+                    }
+                ],
+                "transparency": {
+                    "gdd_formula": "McMaster & Wilhelm (1997) Method 1",
+                    "temperature_limits": "Tbase = 10.0°C, Tupper = 30.0°C",
+                    "maturity_threshold": "N/A",
+                    "growth_calculation_mode": "Unavailable (Awaiting Crop Selection)",
+                },
+            }
+
         crop_name = crop_type if crop_type in CROP_AGRONOMIC_MODELS else "Maize"
         model = CROP_AGRONOMIC_MODELS[crop_name]
 
@@ -402,10 +477,79 @@ class GrowthPredictionService:
         t_upper = model["t_upper"]
         total_gdd_maturity = model["total_gdd_maturity"]
 
-        today = date.today()
+        # Handle planting date - DO NOT fabricate synthetic GDD in production
+        if not planting_date and not is_simulation:
+            return {
+                "plot_id": plot_id,
+                "plot_name": plot_name,
+                "crop_type": crop_type,
+                "crop_variety": crop_variety or "Unspecified Cultivar",
+                "scientific_name": model["scientific_name"],
+                "planting_date": "Not recorded",
+                "has_real_planting_date": False,
+                "is_available": False,
+                "is_illustrative_3d": True,
+                "unavailability_reason": "Sowing date not recorded for this plot",
+                "days_after_planting": 0,
+                "thermal_parameters": {
+                    "base_temperature_c": t_base,
+                    "upper_temperature_c": t_upper,
+                    "accumulated_gdd": 0.0,
+                    "historical_gdd": 0.0,
+                    "historical_days_analyzed": 0,
+                    "required_maturity_gdd": total_gdd_maturity,
+                    "daily_gdd_rate": 0.0,
+                    "forecast_7d_gdd": 0.0,
+                    "is_available": False,
+                },
+                "growth_progress_pct": 0.0,
+                "current_growth_stage": "Growth Estimate Unavailable",
+                "visual_3d_stage": "Vegetative",
+                "stage_description": "Sowing date not recorded. Record planting date in Agricultural Configuration to calculate thermal GDD accumulation and unlock real-time phenological tracking.",
+                "predicted_milestone_dates": {},
+                "harvest_window": {
+                    "start_date": "Unavailable",
+                    "end_date": "Unavailable",
+                    "days_until_harvest": 0,
+                    "total_crop_duration_days": 0,
+                    "harvest_readiness": "PENDING_SOWING",
+                },
+                "timeline_milestones": [],
+                "weather_summary": {
+                    "temperature": live_weather.get("current", {}).get("temperature", 28.5),
+                    "condition": live_weather.get("current", {}).get("condition", "Clear Sky"),
+                    "humidity": live_weather.get("current", {}).get("humidity_pct", 60),
+                    "precipitation_mm": live_weather.get("current", {}).get("precipitation_mm", 0.0),
+                    "wind_speed_kmh": live_weather.get("current", {}).get("wind_speed_kmh", 10.0),
+                    "data_source": live_weather.get("data_source", "Open-Meteo High-Resolution Forecast API"),
+                    "is_fallback": live_weather.get("is_fallback", False),
+                },
+                "data_sources": {
+                    "historical_weather_source": "None (Pending Sowing Date)",
+                    "historical_days_count": 0,
+                    "is_historical_fallback": False,
+                    "forecast_weather_source": live_weather.get("data_source", "Open-Meteo Forecast API"),
+                    "phenology_model_reference": f"ICAR & SAU GDD Phenology ({crop_name})",
+                    "confidence_tier": "UNAVAILABLE_NO_SOWING_DATE",
+                },
+                "agronomic_insights": [
+                    {
+                        "category": "Setup Required",
+                        "severity": "WARNING",
+                        "title": "Sowing Date Required",
+                        "detail": "Record the actual sowing date in Plot Settings to calculate thermal GDD accumulation and phenological tracking.",
+                    }
+                ],
+                "transparency": {
+                    "gdd_formula": "McMaster & Wilhelm (1997) Method 1",
+                    "temperature_limits": f"Tbase = {t_base}°C, Tupper = {t_upper}°C",
+                    "maturity_threshold": f"{total_gdd_maturity}°C-days",
+                    "growth_calculation_mode": "Unavailable (Awaiting User Planting Date)",
+                },
+            }
 
-        # Handle planting date
-        if not planting_date:
+        if not planting_date and is_simulation:
+            # Explicit simulation mode only
             sim_planting_date = today - timedelta(days=35)
             p_date = sim_planting_date
             planting_date_str = sim_planting_date.isoformat()
@@ -593,11 +737,13 @@ class GrowthPredictionService:
         return {
             "plot_id": plot_id,
             "plot_name": plot_name,
-            "crop_type": crop_name,
-            "crop_variety": crop_variety or f"{crop_name} Hybrid Standard",
+            "crop_type": crop_type or crop_name,
+            "crop_variety": crop_variety or "Unspecified Cultivar",
             "scientific_name": model["scientific_name"],
             "planting_date": planting_date_str,
             "has_real_planting_date": has_real_planting_date,
+            "is_available": True,
+            "is_illustrative_3d": not has_real_planting_date,
             "days_after_planting": days_after_planting,
             "thermal_parameters": {
                 "base_temperature_c": t_base,

@@ -11,6 +11,8 @@ import {
   FarmWeatherResponse,
   CropGrowthPrediction,
   PlotAgriculturalInput,
+  FieldIrrigationRecommendation,
+  ActiveEquipmentItem,
 } from '../types';
 import {
   Layers,
@@ -36,6 +38,7 @@ import {
   ShieldAlert,
   Sliders,
   ExternalLink,
+  AlertTriangle,
 } from 'lucide-react';
 
 const CROP_OPTIONS: CropType[] = [
@@ -137,6 +140,8 @@ export const DigitalTwinPage: React.FC = () => {
   // Live Weather & Agronomic Predictions state
   const [farmWeather, setFarmWeather] = useState<FarmWeatherResponse | null>(null);
   const [farmGrowth, setFarmGrowth] = useState<Record<string, CropGrowthPrediction>>({});
+  const [farmIrrigation, setFarmIrrigation] = useState<Record<string, FieldIrrigationRecommendation>>({});
+  const [activeEquipment, setActiveEquipment] = useState<ActiveEquipmentItem[]>([]);
   const [isLoadingWeather, setIsLoadingWeather] = useState(false);
 
   // UI Panels state
@@ -177,6 +182,26 @@ export const DigitalTwinPage: React.FC = () => {
         growthMap[pred.plot_id] = pred;
       });
       setFarmGrowth(growthMap);
+
+      // 3. Fetch Smart Irrigation Recommendations
+      try {
+        const plan = await farmApi.getFarmIrrigationPlan(farmId);
+        const irrigMap: Record<string, FieldIrrigationRecommendation> = {};
+        plan.fields.forEach((f) => {
+          irrigMap[f.plot_id] = f;
+        });
+        setFarmIrrigation(irrigMap);
+      } catch (e) {
+        console.warn('Irrigation plan fallback', e);
+      }
+
+      // 4. Fetch Active Equipment Fleet
+      try {
+        const eqData = await farmApi.getFarmActiveEquipment(farmId);
+        setActiveEquipment(eqData.active_equipment || []);
+      } catch (e) {
+        console.warn('Active equipment fleet fallback', e);
+      }
     } catch (err) {
       console.warn('Weather or growth prediction fallback', err);
     } finally {
@@ -375,6 +400,21 @@ export const DigitalTwinPage: React.FC = () => {
   const activeFarm = farms.find((f) => f.id === selectedFarmId);
   const totalAcreage = plots.reduce((acc, p) => acc + (Number(p.area_acres) || 0), 0);
 
+  const handleCorrectFarmGpsToMudhol = async () => {
+    if (!activeFarm) return;
+    try {
+      const updated = await farmApi.updateFarm(activeFarm.id, {
+        latitude: 16.3400,
+        longitude: 75.2800,
+        location_name: activeFarm.location_name || 'Mudhol, Bagalkot, Karnataka',
+      });
+      setFarms((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+      await loadFarmWeatherAndGrowth(updated.id);
+    } catch (err) {
+      console.error('Failed to update farm GPS coordinates:', err);
+    }
+  };
+
   return (
     <div className="space-y-4 pb-12 max-w-[1700px] mx-auto">
       {/* 1. TOP HEADER: Telemetry & Farm Selector */}
@@ -456,6 +496,36 @@ export const DigitalTwinPage: React.FC = () => {
           </Link>
         </div>
       </div>
+
+      {/* Location Inconsistency Warning Banner with Verified One-Click Correction */}
+      {activeFarm && activeFarm.is_location_consistent === false && (
+        <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <strong className="font-bold text-amber-950 block">GPS Coordinates Inconsistency Detected:</strong>
+              <span className="text-amber-800 leading-relaxed text-[11px]">
+                {activeFarm.location_inconsistency_note || `Farm location is "${activeFarm.location_name}", but stored GPS is (${activeFarm.latitude}° N, ${activeFarm.longitude}° E) near Nashik, Maharashtra.`}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleCorrectFarmGpsToMudhol}
+              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl transition-colors shadow-xs"
+            >
+              Set Verified Mudhol GPS (16.3400° N, 75.2800° E)
+            </button>
+            <Link
+              to="/farm-setup"
+              className="px-3 py-1.5 bg-white border border-amber-300 text-amber-900 hover:bg-amber-50 font-semibold text-xs rounded-xl transition-colors"
+            >
+              Manual Settings
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* 2. REAL WEATHER & AGRONOMIC INSIGHTS BAR */}
       {farmWeather && (
@@ -707,8 +777,9 @@ export const DigitalTwinPage: React.FC = () => {
                             </div>
                             {pred && (
                               <div className="text-[9px] text-slate-400 font-medium">
-                                GDD: {pred.thermal_parameters.accumulated_gdd} /{' '}
-                                {pred.thermal_parameters.required_maturity_gdd}
+                                {p.planting_date && pred.has_real_planting_date !== false
+                                  ? `GDD: ${pred.thermal_parameters.accumulated_gdd} / ${pred.thermal_parameters.required_maturity_gdd}`
+                                  : 'Growth Estimate Unavailable'}
                               </div>
                             )}
                           </div>
@@ -747,10 +818,15 @@ export const DigitalTwinPage: React.FC = () => {
                 selectedPlotId={selectedPlot?.id || null}
                 onSelectPlot={handleSelectPlot}
                 farmName={activeFarm ? activeFarm.name : 'AgriMind Digital Twin'}
+                farmId={activeFarm?.id}
+                currentFarm={activeFarm}
                 isDemoMode={isDemoMode}
                 timelineStageOverride={timelineStageOverride}
                 cropPredictions={farmGrowth}
+                irrigationRecommendations={farmIrrigation}
+                activeEquipment={activeEquipment}
                 weather={farmWeather}
+                onPlotsUpdated={(updatedPlots) => setPlots(updatedPlots)}
               />
             </div>
           )}
@@ -965,76 +1041,149 @@ export const DigitalTwinPage: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* Scientific GDD Phenology Progress Card */}
-                    {activePlotPrediction && (
-                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                    {/* Smart Irrigation Status & Water Balance Summary */}
+                    {farmIrrigation[selectedPlot.id] && (
+                      <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200/80 space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1">
-                            <Sprout className="w-3.5 h-3.5 text-emerald-600" /> Thermal Time (GDD)
+                          <span className="text-[11px] font-bold text-blue-900 uppercase tracking-wider flex items-center gap-1">
+                            <Droplets className="w-3.5 h-3.5 text-blue-600" /> Smart Irrigation
                           </span>
-                          <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                            {activePlotPrediction.growth_progress_pct}%
+                          <span
+                            className={`text-[9px] px-2 py-0.5 rounded-full font-bold ${
+                              farmIrrigation[selectedPlot.id].status === 'IRRIGATION_REQUIRED'
+                                ? 'bg-red-100 text-red-800 border border-red-300'
+                                : farmIrrigation[selectedPlot.id].status === 'RAINFALL_EXPECTED'
+                                ? 'bg-blue-100 text-blue-800 border border-blue-300'
+                                : 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                            }`}
+                          >
+                            {farmIrrigation[selectedPlot.id].status === 'IRRIGATION_REQUIRED'
+                              ? 'NEEDS WATER'
+                              : farmIrrigation[selectedPlot.id].status === 'RAINFALL_EXPECTED'
+                              ? 'RAIN HOLD'
+                              : 'OPTIMAL'}
                           </span>
                         </div>
 
-                        <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
-                          <div
-                            className="bg-emerald-600 h-2 rounded-full transition-all duration-500"
-                            style={{ width: `${activePlotPrediction.growth_progress_pct}%` }}
-                          />
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-600 pt-1">
+                        <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-700">
                           <div>
-                            Accumulated GDD:{' '}
-                            <strong className="text-slate-900">
-                              {activePlotPrediction.thermal_parameters.accumulated_gdd}°C-d
+                            Volume Needed:{' '}
+                            <strong className="text-blue-950 font-bold">
+                              {Math.round(farmIrrigation[selectedPlot.id].gross_irrigation_req_litres).toLocaleString()} L
                             </strong>
                           </div>
                           <div>
-                            Target Maturity:{' '}
+                            Depletion Dr:{' '}
                             <strong className="text-slate-900">
-                              {activePlotPrediction.thermal_parameters.required_maturity_gdd}°C-d
-                            </strong>
-                          </div>
-                          <div>
-                            Days Elapsed:{' '}
-                            <strong className="text-slate-900">
-                              {activePlotPrediction.days_after_planting} days
-                            </strong>
-                          </div>
-                          <div>
-                            Harvest Window:{' '}
-                            <strong className="text-slate-900">
-                              {new Date(
-                                activePlotPrediction.harvest_window.start_date
-                              ).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })}
+                              {farmIrrigation[selectedPlot.id].current_depletion_mm} mm
                             </strong>
                           </div>
                         </div>
 
-                        {/* Data-Source & Confidence Attribution */}
-                        <div className="pt-2 border-t border-slate-200/80 space-y-1">
-                          <div className="text-[9px] text-slate-500 flex items-center justify-between">
-                            <span>Historical Telemetry:</span>
-                            <span className="font-bold text-slate-800">
-                              {activePlotPrediction.thermal_parameters.historical_days_analyzed || activePlotPrediction.days_after_planting} Days (Archive API)
-                            </span>
-                          </div>
-                          <div className="text-[9px] text-slate-500 flex items-center justify-between">
-                            <span>Forecast GDD (7D):</span>
-                            <span className="font-bold text-emerald-700">
-                              +{activePlotPrediction.thermal_parameters.forecast_7d_gdd || 0}°C-d
-                            </span>
-                          </div>
-                          <div className="text-[9px] text-slate-500 flex items-center justify-between">
-                            <span>Model Confidence:</span>
-                            <span className="font-bold text-sky-800">
-                              {activePlotPrediction.data_sources?.confidence_tier?.includes('HIGH') ? 'High (Satellite Validated)' : 'Estimated'}
-                            </span>
-                          </div>
+                        <div className="pt-1 flex items-center justify-between border-t border-blue-100">
+                          <span className="text-[10px] text-blue-700">
+                            {farmIrrigation[selectedPlot.id].recommended_timing.split(' ')[0]} {farmIrrigation[selectedPlot.id].recommended_timing.split(' ')[1] || 'Cycle'}
+                          </span>
+                          <Link
+                            to="/smart-irrigation"
+                            className="text-[10px] font-bold text-blue-700 hover:text-blue-900 flex items-center gap-0.5"
+                          >
+                            <span>Open Smart Irrigation</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </Link>
                         </div>
                       </div>
+                    )}
+
+                    {/* Scientific GDD Phenology Progress Card */}
+                    {activePlotPrediction && (
+                      selectedPlot?.planting_date && activePlotPrediction.has_real_planting_date !== false ? (
+                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1">
+                              <Sprout className="w-3.5 h-3.5 text-emerald-600" /> Thermal Progress towards Target Maturity (GDD)
+                            </span>
+                            <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                              {activePlotPrediction.growth_progress_pct}%
+                            </span>
+                          </div>
+                          <p className="text-[9px] text-slate-500 italic">
+                            Heat unit accumulation, not confirmed physical harvest.
+                          </p>
+
+                          <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                            <div
+                              className="bg-emerald-600 h-2 rounded-full transition-all duration-500"
+                              style={{ width: `${activePlotPrediction.growth_progress_pct}%` }}
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-600 pt-1">
+                            <div>
+                              Accumulated GDD:{' '}
+                              <strong className="text-slate-900">
+                                {activePlotPrediction.thermal_parameters.accumulated_gdd}°C-d
+                              </strong>
+                            </div>
+                            <div>
+                              Target Maturity:{' '}
+                              <strong className="text-slate-900">
+                                {activePlotPrediction.thermal_parameters.required_maturity_gdd}°C-d
+                              </strong>
+                            </div>
+                            <div>
+                              Days Elapsed:{' '}
+                              <strong className="text-slate-900">
+                                {activePlotPrediction.days_after_planting} days
+                              </strong>
+                            </div>
+                            <div>
+                              Harvest Window:{' '}
+                              <strong className="text-slate-900">
+                                {new Date(
+                                  activePlotPrediction.harvest_window.start_date
+                                ).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })}
+                              </strong>
+                            </div>
+                          </div>
+
+                          {/* Data-Source & Confidence Attribution */}
+                          <div className="pt-2 border-t border-slate-200/80 space-y-1">
+                            <div className="text-[9px] text-slate-500 flex items-center justify-between">
+                              <span>Historical Telemetry:</span>
+                              <span className="font-bold text-slate-800">
+                                {activePlotPrediction.thermal_parameters.historical_days_analyzed || activePlotPrediction.days_after_planting} Days (Archive API)
+                              </span>
+                            </div>
+                            <div className="text-[9px] text-slate-500 flex items-center justify-between">
+                              <span>Forecast GDD (7D):</span>
+                              <span className="font-bold text-emerald-700">
+                                +{activePlotPrediction.thermal_parameters.forecast_7d_gdd || 0}°C-d
+                              </span>
+                            </div>
+                            <div className="text-[9px] text-slate-500 flex items-center justify-between">
+                              <span>Model Confidence:</span>
+                              <span className="font-bold text-sky-800">
+                                {activePlotPrediction.data_sources?.confidence_tier?.includes('HIGH') ? 'High (Satellite Validated)' : 'Estimated'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200/80 space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-amber-900 uppercase tracking-wider flex items-center gap-1">
+                              <Sprout className="w-3.5 h-3.5 text-amber-700" /> Thermal Time (GDD)
+                            </span>
+                            <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                              Growth Estimate Unavailable
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-amber-800 leading-relaxed">
+                            Sowing date is not recorded for this plot. To calculate cumulative thermal GDD accumulation and phenological milestones, please set the planting date in Agricultural Configuration below.
+                          </p>
+                        </div>
+                      )
                     )}
 
                     {/* Plot Agriculture Parameters Editor */}

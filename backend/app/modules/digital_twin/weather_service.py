@@ -16,6 +16,24 @@ CACHE_TTL_SECONDS = 900  # 15 minutes for live/forecast weather
 
 class WeatherService:
     @staticmethod
+    def invalidate_cache(latitude: Optional[float] = None, longitude: Optional[float] = None) -> None:
+        """
+        Invalidates weather and historical caches.
+        If coordinates are provided, invalidates entries matching those coordinates.
+        If no coordinates provided, clears all weather caches.
+        """
+        global _WEATHER_CACHE, _HISTORICAL_CACHE
+        if latitude is None or longitude is None:
+            _WEATHER_CACHE.clear()
+            _HISTORICAL_CACHE.clear()
+            logger.info("Cleared all weather and historical caches.")
+        else:
+            prefix = f"{round(latitude, 2)}_{round(longitude, 2)}"
+            _WEATHER_CACHE = {k: v for k, v in _WEATHER_CACHE.items() if not k.startswith(prefix)}
+            _HISTORICAL_CACHE = {k: v for k, v in _HISTORICAL_CACHE.items() if not k.startswith(prefix)}
+            logger.info(f"Invalidated weather cache for coordinates prefix: {prefix}")
+
+    @staticmethod
     def get_farm_weather(latitude: Optional[float], longitude: Optional[float]) -> Dict[str, Any]:
         """
         Retrieves live agricultural weather and 7-day forecast using Open-Meteo Forecast API.
@@ -59,7 +77,7 @@ class WeatherService:
             f"https://api.open-meteo.com/v1/forecast?"
             f"latitude={latitude:.4f}&longitude={longitude:.4f}&"
             f"current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m&"
-            f"daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max&"
+            f"daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,et0_fao_evapotranspiration&"
             f"timezone=auto"
         )
 
@@ -78,6 +96,7 @@ class WeatherService:
             rain_sum_list = daily.get("precipitation_sum", [])
             rain_prob_list = daily.get("precipitation_probability_max", [])
             w_code_list = daily.get("weather_code", [])
+            et0_list = daily.get("et0_fao_evapotranspiration", [])
 
             forecast_days = []
             for i in range(min(7, len(dates))):
@@ -87,6 +106,7 @@ class WeatherService:
                     "temperature_min": float(t_min_list[i]) if i < len(t_min_list) else 18.0,
                     "precipitation_mm": float(rain_sum_list[i]) if i < len(rain_sum_list) else 0.0,
                     "rain_probability_pct": int(rain_prob_list[i]) if i < len(rain_prob_list) else 0,
+                    "et0_mm": float(et0_list[i]) if i < len(et0_list) and et0_list[i] is not None else 4.5,
                     "weather_condition": WeatherService._decode_wmo_code(w_code_list[i] if i < len(w_code_list) else 0),
                 })
 
@@ -278,6 +298,7 @@ class WeatherService:
                     "temperature_min": 18.5 + (i % 2) * 0.4,
                     "precipitation_mm": 0.0,
                     "rain_probability_pct": 10,
+                    "et0_mm": 4.5 + (i % 3) * 0.3,
                     "weather_condition": "Estimated Fair Weather",
                 }
                 for i in range(7)
