@@ -127,7 +127,8 @@ class AgriculturalRAGService:
         self,
         query: str,
         top_k: int = 4,
-        score_threshold: float = 0.25
+        score_threshold: float = 0.25,
+        language: str = "en"
     ) -> Dict[str, Any]:
         """
         Full RAG pipeline: Retrieve relevant PDF chunks -> Groq LLM grounded synthesis -> Citations.
@@ -140,8 +141,12 @@ class AgriculturalRAGService:
 
         llm_response = groq_rag_service.generate_grounded_answer(
             query=query,
-            retrieved_chunks=retrieved_results
+            retrieved_chunks=retrieved_results,
+            language=language
         )
+
+        from app.modules.ai_assistant.assistant_service import clean_text_for_speech
+        speech_text = clean_text_for_speech(llm_response["answer"])
 
         citations = []
         for chunk, score in retrieved_results:
@@ -157,6 +162,8 @@ class AgriculturalRAGService:
             "success": True,
             "query": query,
             "answer": llm_response["answer"],
+            "speech_text": speech_text,
+            "language": language,
             "citations": citations,
             "model": llm_response["model"],
             "confidence": llm_response["confidence"],

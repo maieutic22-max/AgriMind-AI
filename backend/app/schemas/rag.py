@@ -14,12 +14,16 @@ class RAGQueryRequest(BaseModel):
     query: str = Field(..., min_length=2, description="Farmer query or agronomic question")
     top_k: int = Field(4, ge=1, le=10, description="Number of context chunks to retrieve")
     score_threshold: float = Field(0.25, ge=0.0, le=1.0, description="Minimum similarity threshold")
+    language: Optional[str] = Field("en", description="Target response language: en, kn, hi, te, ta")
+    input_mode: Optional[str] = Field("text", description="Input method: text or voice")
 
 
 class RAGQueryResponse(BaseModel):
     success: bool = True
     query: str
     answer: str
+    speech_text: Optional[str] = Field(None, description="Clean conversational speech text for TTS without markdown/brackets")
+    language: str = Field("en", description="Response language")
     citations: List[RAGCitation] = []
     model: str
     confidence: float = Field(..., description="Confidence score based on retrieval relevance")

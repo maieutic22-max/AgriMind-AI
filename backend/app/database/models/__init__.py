@@ -18,6 +18,18 @@ from app.database.models.equipment import (
     OwnerPaymentProfile,
     EquipmentRentalPayment,
 )
+from app.database.models.conversation import Conversation, ConversationMessage
+from app.database.models.farmer_memory import FarmerMemory, FarmerMemorySettings
+from app.database.models.inventory import (
+    InventoryItem,
+    InventoryTransaction,
+    FarmActivityTask,
+    ActivityEvent,
+)
+from app.database.models.schemes_and_experts import (
+    SchemeApplication,
+    ExpertConsultation,
+)
 
 __all__ = [
     "User",
@@ -41,4 +53,14 @@ __all__ = [
     "EquipmentBooking",
     "OwnerPaymentProfile",
     "EquipmentRentalPayment",
+    "Conversation",
+    "ConversationMessage",
+    "FarmerMemory",
+    "FarmerMemorySettings",
+    "InventoryItem",
+    "InventoryTransaction",
+    "FarmActivityTask",
+    "ActivityEvent",
+    "SchemeApplication",
+    "ExpertConsultation",
 ]

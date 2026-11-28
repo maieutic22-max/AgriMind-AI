@@ -71,6 +71,7 @@ async def query_agricultural_knowledge(payload: RAGQueryRequest):
             query=payload.query,
             top_k=payload.top_k,
             score_threshold=payload.score_threshold,
+            language=payload.language or "en"
         )
         return RAGQueryResponse(**response_data)
     except Exception as e:

@@ -13,6 +13,9 @@ from app.api.v1.routes.rag import router as rag_router
 from app.api.v1.routes.equipment import router as equipment_router
 from app.api.v1.routes.crops import router as crops_router
 from app.api.v1.routes.yield_prediction import router as yield_router
+from app.api.v1.routes.inventory import router as inventory_router
+from app.api.v1.routes.schemes import router as schemes_router
+from app.api.v1.routes.experts import router as experts_router
 
 api_v1_router = APIRouter()
 
@@ -30,3 +33,7 @@ api_v1_router.include_router(fpo_router)
 api_v1_router.include_router(assistant_router)
 api_v1_router.include_router(rag_router)
 api_v1_router.include_router(equipment_router)
+api_v1_router.include_router(inventory_router)
+api_v1_router.include_router(schemes_router)
+api_v1_router.include_router(experts_router)
+

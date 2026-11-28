@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import {
   TrendingUp,
   TrendingDown,
@@ -388,14 +389,20 @@ export const FarmManagementPage: React.FC = () => {
                   </div>
                   <div className="p-3 rounded-xl bg-slate-50 text-xs space-y-2">
                     <div className="flex justify-between">
-                      <span className="text-slate-600">IFFCO Neem Urea:</span>
-                      <span className="font-bold text-slate-800">12 bags in stock</span>
+                      <span className="text-slate-600">Centralized Store:</span>
+                      <span className="font-bold text-slate-800">Live Inventory Active</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-600">Hybrid Maize Seeds:</span>
-                      <span className="font-bold text-slate-800">6 bags allocated</span>
+                      <span className="text-slate-600">Cross-Module Sync:</span>
+                      <span className="font-bold text-emerald-700">Finance & Calendar Linked</span>
                     </div>
                   </div>
+                  <Link
+                    to="/inventory"
+                    className="block text-center py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-all shadow-sm"
+                  >
+                    Open Smart Central Inventory →
+                  </Link>
                 </div>
 
                 {/* Labour Card (D25) */}

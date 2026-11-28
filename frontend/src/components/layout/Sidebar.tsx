@@ -5,6 +5,7 @@ import {
   Box,
   Sprout,
   DollarSign,
+  Package,
   Tractor,
   Bot,
   Settings,
@@ -44,6 +45,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       title: 'MODULE 3 — OPERATIONS',
       items: [
         { to: '/farm-management', label: 'Finance & Operations', icon: DollarSign },
+        { to: '/inventory', label: 'Smart Central Inventory', icon: Package },
         { to: '/marketplace', label: 'Equipment Rental', icon: Tractor },
       ],
     },

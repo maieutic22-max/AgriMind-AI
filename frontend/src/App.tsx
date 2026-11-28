@@ -16,6 +16,7 @@ import { DigitalTwinPage } from './pages/DigitalTwinPage';
 import { WhatIfSimulatorPage } from './pages/WhatIfSimulatorPage';
 import { CropIntelligencePage } from './pages/CropIntelligencePage';
 import { FarmManagementPage } from './pages/FarmManagementPage';
+import { InventoryPage } from './pages/InventoryPage';
 import { MarketplacePage } from './pages/MarketplacePage';
 import { AIAssistantPage } from './pages/AIAssistantPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -45,6 +46,7 @@ export const App: React.FC = () => {
               <Route path="/what-if-simulator" element={<Navigate to="/what-if" replace />} />
               <Route path="/crop-intelligence" element={<CropIntelligencePage />} />
               <Route path="/farm-management" element={<FarmManagementPage />} />
+              <Route path="/inventory" element={<InventoryPage />} />
               <Route path="/marketplace" element={<MarketplacePage />} />
               <Route path="/equipment-rental" element={<Navigate to="/marketplace" replace />} />
               <Route path="/equipment" element={<Navigate to="/marketplace" replace />} />

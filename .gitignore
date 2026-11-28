@@ -90,3 +90,11 @@ ml/models/*.joblib
 # User Uploads and Media Storage
 backend/uploads/
 uploads/
+
+# Local databases and scratch files
+backend/data/
+backend/scratch/
+scratch/
+*.db
+*.sqlite
+*.sqlite3
