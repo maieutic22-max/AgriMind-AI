@@ -365,3 +365,5 @@ export const InventoryPage: React.FC = () => {
     </div>
   );
 };
+
+export default InventoryPage;

@@ -1,11 +1,12 @@
 """
 inventory.py
 Pydantic schemas for Smart Centralized Inventory Management.
+Unifies Member 3 (Farm Management / Input Operations) and Member 4 (AI Assistant / Activity-Aware Memory).
 """
 
 import datetime
 from datetime import date as dt_date, datetime as dt_datetime
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Union
 from pydantic import BaseModel, Field, ConfigDict
 
 
@@ -19,9 +20,17 @@ INVENTORY_CATEGORIES = [
     "Organic manure",
     "Biofertilizers",
     "Agricultural equipment",
+    "Machinery spares",
     "Tools",
     "Irrigation supplies",
-    "Other agricultural resources"
+    "Other agricultural resources",
+    # Member 3 enum variants
+    "SEEDS",
+    "FERTILIZERS",
+    "PESTICIDES",
+    "MACHINERY_SPARES",
+    "IRRIGATION_PACKAGING",
+    "OTHER",
 ]
 
 
@@ -31,21 +40,48 @@ INVENTORY_CATEGORIES = [
 class InventoryItemBase(BaseModel):
     name: str = Field(..., min_length=2, max_length=255, description="Resource item name, e.g. Urea, DAP, Hybrid Maize Seeds")
     category: str = Field(..., description="Category from approved agricultural input categories")
+    item_code: Optional[str] = Field(None, max_length=50, description="SKU or Item Code, e.g. INV-SD-001")
     brand: Optional[str] = Field(None, max_length=255, description="Brand or manufacturer, e.g. IFFCO, Bayer, Syngenta")
+    brand_manufacturer: Optional[str] = Field(None, max_length=255, description="Manufacturer or Supplier")
     description: Optional[str] = Field(None, description="Optional notes or specifications")
-    quantity: float = Field(default=0.0, ge=0.0, description="Available physical quantity")
+    quantity: Optional[float] = Field(default=0.0, ge=0.0, description="Available physical quantity")
+    current_quantity: Optional[float] = Field(default=0.0, ge=0.0, description="Current physical quantity")
     unit: str = Field(default="kg", max_length=50, description="Unit of measurement: kg, bags, liters, packets, units")
     min_threshold: float = Field(default=5.0, ge=0.0, description="Low stock warning threshold")
     purchase_price: Optional[float] = Field(default=0.0, ge=0.0, description="Unit purchase price in INR")
+    cost_per_unit: Optional[float] = Field(default=0.0, ge=0.0, description="Standard cost per unit in INR")
     total_cost: Optional[float] = Field(default=0.0, ge=0.0, description="Total purchase cost in INR")
+    total_valuation: Optional[float] = Field(default=0.0, ge=0.0, description="Total valuation in INR")
     supplier: Optional[str] = Field(None, max_length=255, description="Dealer or supplier vendor")
-    purchase_date: Optional[dt_date] = Field(default_factory=dt_date.today, description="Date of purchase")
-    expiry_date: Optional[dt_date] = Field(None, description="Product expiration date")
+    purchase_date: Optional[Union[dt_date, str]] = Field(default_factory=dt_date.today, description="Date of purchase")
+    expiry_date: Optional[Union[dt_date, str]] = Field(None, description="Product expiration date")
     batch_number: Optional[str] = Field(None, max_length=100, description="Manufacturer batch / lot number")
+    batch_lot_number: Optional[str] = Field(None, max_length=100, description="Manufacturer batch / lot number")
     storage_location: Optional[str] = Field(None, max_length=255, description="On-farm storage place")
+    notes: Optional[str] = None
 
 
-class InventoryItemCreate(InventoryItemBase):
+class InventoryItemCreate(BaseModel):
+    name: str = Field(..., min_length=2, max_length=255, description="Material/Input Name")
+    category: str = Field(default="SEEDS", description="SEEDS, FERTILIZERS, PESTICIDES, MACHINERY_SPARES, IRRIGATION_PACKAGING, OTHER")
+    item_code: Optional[str] = Field(None, max_length=50, description="SKU or Item Code, e.g. INV-SD-001")
+    brand: Optional[str] = Field(None, max_length=255)
+    brand_manufacturer: Optional[str] = Field(None, max_length=255)
+    description: Optional[str] = None
+    quantity: Optional[float] = Field(default=0.0, ge=0.0)
+    current_quantity: Optional[float] = Field(default=0.0, ge=0.0)
+    unit: str = Field(default="kg", max_length=50)
+    cost_per_unit: Optional[float] = Field(default=0.0, ge=0.0)
+    purchase_price: Optional[float] = Field(default=0.0, ge=0.0)
+    total_cost: Optional[float] = Field(default=0.0, ge=0.0)
+    min_threshold: float = Field(default=5.0, ge=0.0)
+    purchase_date: Optional[Union[dt_date, str]] = None
+    expiry_date: Optional[Union[dt_date, str]] = None
+    storage_location: Optional[str] = Field(None, max_length=255)
+    batch_lot_number: Optional[str] = Field(None, max_length=100)
+    batch_number: Optional[str] = Field(None, max_length=100)
+    supplier: Optional[str] = None
+    notes: Optional[str] = None
     farm_id: Optional[str] = None
 
 
@@ -53,29 +89,36 @@ class InventoryItemUpdate(BaseModel):
     name: Optional[str] = None
     category: Optional[str] = None
     brand: Optional[str] = None
+    brand_manufacturer: Optional[str] = None
+    unit: Optional[str] = None
     description: Optional[str] = None
     min_threshold: Optional[float] = None
     purchase_price: Optional[float] = None
+    cost_per_unit: Optional[float] = None
     supplier: Optional[str] = None
-    expiry_date: Optional[dt_date] = None
+    expiry_date: Optional[Union[dt_date, str]] = None
     batch_number: Optional[str] = None
+    batch_lot_number: Optional[str] = None
     storage_location: Optional[str] = None
+    notes: Optional[str] = None
 
 
 class InventoryItemResponse(InventoryItemBase):
     id: str
-    user_id: str
+    user_id: Optional[str] = "default-farmer"
     farm_id: Optional[str] = None
     reserved_quantity: float = 0.0
     effective_available_quantity: float = 0.0
     status: str = "ACTIVE"
+    stock_status: str = "IN_STOCK"
     is_low_stock: bool = False
     is_out_of_stock: bool = False
     is_expiring_soon: bool = False
     is_expired: bool = False
     days_to_expiry: Optional[int] = None
-    created_at: Optional[dt_datetime] = None
-    updated_at: Optional[dt_datetime] = None
+    days_until_expiry: Optional[int] = None
+    created_at: Optional[Union[dt_datetime, str]] = None
+    updated_at: Optional[Union[dt_datetime, str]] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -89,25 +132,51 @@ class InventoryItemListResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # Transaction Schemas
 # ---------------------------------------------------------------------------
+class StockAddRequest(BaseModel):
+    quantity: float = Field(..., gt=0, description="Quantity to add to inventory")
+    cost_per_unit: Optional[float] = Field(None, ge=0, description="Cost per unit in ₹ if updated")
+    reference_no: Optional[str] = Field(None, max_length=100, description="Invoice or purchase receipt reference")
+    handled_by: str = Field(default="Balram Farmer", min_length=2, max_length=100, description="Person receiving or recording stock")
+    transaction_date: Optional[Union[dt_date, str]] = None
+    notes: Optional[str] = None
+
+
+class StockUseRequest(BaseModel):
+    quantity: float = Field(..., gt=0, description="Quantity consumed or applied to field")
+    target_field_plot: Optional[str] = Field(None, max_length=150, description="Destination field or crop plot")
+    purpose_activity: Optional[str] = Field(None, max_length=150, description="Purpose, e.g. Basal fertilizer, Aphid spray")
+    handled_by: str = Field(default="Balram Farmer", min_length=2, max_length=100, description="Operator or applicator")
+    transaction_date: Optional[Union[dt_date, str]] = None
+    notes: Optional[str] = None
+
+
 class InventoryTransactionResponse(BaseModel):
     id: str
     item_id: str
     item_name: Optional[str] = None
+    item_code: Optional[str] = None
     category: Optional[str] = None
-    user_id: str
+    user_id: Optional[str] = "default-farmer"
     transaction_type: str
     quantity: float
     unit: str
-    previous_balance: float
-    new_balance: float
-    source_module: str
+    previous_balance: Optional[float] = 0.0
+    new_balance: Optional[float] = 0.0
+    cost_per_unit: Optional[float] = None
+    total_cost: Optional[float] = None
+    source_module: Optional[str] = "INVENTORY"
     related_task_id: Optional[str] = None
     related_finance_id: Optional[str] = None
     related_crop: Optional[str] = None
     related_plot_id: Optional[str] = None
-    reason: str
+    reason: Optional[str] = None
+    reference_no: Optional[str] = None
+    target_field_plot: Optional[str] = None
+    purpose_activity: Optional[str] = None
+    handled_by: Optional[str] = "Balram Farmer"
     notes: Optional[str] = None
-    created_at: dt_datetime
+    transaction_date: Optional[Union[dt_date, str]] = None
+    created_at: Optional[Union[dt_datetime, str]] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -235,6 +304,48 @@ class CategoryStockSummary(BaseModel):
 class ComparableUnitSummary(BaseModel):
     unit: str
     total_quantity: float
+
+
+class CategorySummaryItem(BaseModel):
+    category: str
+    item_count: int
+    total_valuation: float
+    low_stock_count: int
+    expiring_count: int
+
+
+class InventoryAlertItem(BaseModel):
+    item_id: str
+    item_code: str
+    item_name: str
+    category: str
+    alert_type: str  # LOW_STOCK, EXPIRED, EXPIRING_SOON
+    message: str
+    severity: str  # CRITICAL, WARNING, INFO
+    current_quantity: float
+    unit: str
+
+
+class InventoryDashboardSummary(BaseModel):
+    total_items: int
+    total_valuation: float
+    total_in_stock: int
+    low_stock_alerts_count: int
+    expiring_soon_count: int
+    expired_count: int
+    categories_summary: List[CategorySummaryItem]
+    active_alerts: List[InventoryAlertItem]
+
+
+class InventoryReportResponse(BaseModel):
+    generated_at: str
+    total_items: int
+    total_valuation: float
+    categories_breakdown: List[CategorySummaryItem]
+    low_stock_items: List[InventoryItemResponse]
+    expired_items: List[InventoryItemResponse]
+    expiring_soon_items: List[InventoryItemResponse]
+    total_consumed_value_recent: float
 
 
 class InventoryDashboardResponse(BaseModel):

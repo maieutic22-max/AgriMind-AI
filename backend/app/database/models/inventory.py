@@ -1,11 +1,7 @@
 """
 inventory.py
-SQLAlchemy database models for Smart Centralized Inventory Management (Member 3 - D24 / Unified Core).
-Includes:
-1. InventoryItem: Source of truth for physical agricultural stock.
-2. InventoryTransaction: Immutable audit trail for every change in inventory.
-3. FarmActivityTask: Scheduled and completed farm tasks linked to inventory and plots.
-4. ActivityEvent: Central activity-awareness event log for AI and operational auditing.
+SQLAlchemy database models for Smart Centralized Inventory Management.
+Unifies Member 3 (Farm Management / Input Operations) and Member 4 (AI Assistant / Activity-Aware Memory).
 """
 
 import uuid
@@ -24,44 +20,52 @@ from sqlalchemy import (
     JSON
 )
 from sqlalchemy.orm import relationship
+
 from app.database.base import Base, TimestampMixin
 
 
 class InventoryItem(Base, TimestampMixin):
     """
-    Central source of truth for all agricultural inputs and supplies.
-    Supports fertilizers, seeds, pesticides, manure, tools, and equipment.
-    Scoped strictly by user_id for multi-tenant isolation.
+    Central source of truth for all agricultural inputs and supplies:
+    seeds, fertilizers, pesticides, manure, machinery spares, tools, and equipment.
+    Compatible with Member 3 operations and Member 4 activity-aware memory.
     """
     __tablename__ = "inventory_items"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()), index=True)
-    user_id = Column(String(36), nullable=False, index=True)
+    user_id = Column(String(36), nullable=False, default="default-farmer", index=True)
     farm_id = Column(String(36), nullable=True, index=True)
+    item_code = Column(String(50), nullable=True, unique=True, index=True)
 
     # Descriptive identification
     name = Column(String(255), nullable=False, index=True)  # e.g., "Urea Fertilizer", "DAP", "Hybrid Maize Seeds"
-    category = Column(String(100), nullable=False, index=True)  # Fertilizers, Seeds, Pesticides, Fungicides, etc.
+    category = Column(String(100), nullable=False, index=True)  # Fertilizers, Seeds, Pesticides, etc.
     brand = Column(String(255), nullable=True)  # e.g., "IFFCO", "Pioneer", "Syngenta", "Bayer"
+    brand_manufacturer = Column(String(255), nullable=True)
     description = Column(Text, nullable=True)
 
     # Quantitative stock levels
     quantity = Column(Float, nullable=False, default=0.0)  # Current physically available stock
+    current_quantity = Column(Float, nullable=False, default=0.0)
     reserved_quantity = Column(Float, nullable=False, default=0.0)  # Allocated for upcoming scheduled tasks
     unit = Column(String(50), nullable=False, default="kg")  # kg, bags, liters, packets, units
     min_threshold = Column(Float, nullable=False, default=5.0)  # Triggers low-stock warning
 
     # Procurement & financial valuation
     purchase_price = Column(Numeric(12, 2), nullable=True, default=0.0)  # Unit cost
+    cost_per_unit = Column(Float, nullable=False, default=0.0)  # Standard ₹ / unit
     total_cost = Column(Numeric(12, 2), nullable=True, default=0.0)  # Latest total purchase cost
+    total_valuation = Column(Float, nullable=False, default=0.0)  # current_quantity * cost_per_unit
     supplier = Column(String(255), nullable=True)  # Dealer / Mandi store
     purchase_date = Column(Date, default=date.today, nullable=True)
 
     # Lifecycle & storage
     expiry_date = Column(Date, nullable=True, index=True)
     batch_number = Column(String(100), nullable=True)
+    batch_lot_number = Column(String(100), nullable=True)
     storage_location = Column(String(255), nullable=True)  # e.g., "Main Farm Shed", "Storage Bin 2"
     status = Column(String(50), default="ACTIVE", nullable=False)  # ACTIVE, ARCHIVED, EXPIRED
+    notes = Column(Text, nullable=True)
 
     # Relationships
     transactions = relationship(
@@ -76,6 +80,35 @@ class InventoryItem(Base, TimestampMixin):
         Index("ix_inv_user_name", "user_id", "name"),
     )
 
+    def to_dict(self):
+        effective_qty = float(self.current_quantity or self.quantity or 0.0)
+        unit_cost = float(self.cost_per_unit or self.purchase_price or 0.0)
+        return {
+            "id": str(self.id),
+            "farm_id": str(self.farm_id) if self.farm_id else None,
+            "user_id": str(self.user_id),
+            "item_code": self.item_code or f"INV-{self.category[:2].upper()}-{str(self.id)[:6]}",
+            "name": self.name,
+            "category": self.category,
+            "brand_manufacturer": self.brand_manufacturer or self.brand,
+            "brand": self.brand or self.brand_manufacturer,
+            "current_quantity": effective_qty,
+            "quantity": effective_qty,
+            "reserved_quantity": float(self.reserved_quantity or 0.0),
+            "unit": self.unit,
+            "cost_per_unit": unit_cost,
+            "purchase_price": unit_cost,
+            "total_valuation": float(self.total_valuation or (effective_qty * unit_cost)),
+            "min_threshold": float(self.min_threshold or 5.0),
+            "purchase_date": self.purchase_date.isoformat() if self.purchase_date else None,
+            "expiry_date": self.expiry_date.isoformat() if self.expiry_date else None,
+            "storage_location": self.storage_location,
+            "batch_lot_number": self.batch_lot_number or self.batch_number,
+            "notes": self.notes or self.description,
+            "status": self.status,
+            "created_at": self.created_at.isoformat() if hasattr(self, "created_at") and self.created_at else None,
+        }
+
 
 class InventoryTransaction(Base):
     """
@@ -85,20 +118,27 @@ class InventoryTransaction(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()), index=True)
     item_id = Column(String(36), ForeignKey("inventory_items.id", ondelete="CASCADE"), nullable=False, index=True)
-    user_id = Column(String(36), nullable=False, index=True)
+    user_id = Column(String(36), nullable=False, default="default-farmer", index=True)
 
     # Transaction classification
     transaction_type = Column(
         String(50),
         nullable=False,
         index=True
-    )  # PURCHASE, CONSUMPTION, ADJUSTMENT, RESERVED, RESERVATION_RELEASED, RETURN, EXPIRED
+    )  # ADD_STOCK, USE_STOCK, PURCHASE, CONSUMPTION, ADJUSTMENT, RESERVED, RETURN, EXPIRED
 
     # Quantity changes
     quantity = Column(Float, nullable=False)  # Amount added (+) or deducted (-)
     unit = Column(String(50), nullable=False)
-    previous_balance = Column(Float, nullable=False)
-    new_balance = Column(Float, nullable=False)
+    previous_balance = Column(Float, nullable=False, default=0.0)
+    new_balance = Column(Float, nullable=False, default=0.0)
+    cost_per_unit = Column(Float, nullable=True)
+    total_cost = Column(Float, nullable=True)
+    transaction_date = Column(Date, default=date.today, nullable=False)
+    reference_no = Column(String(100), nullable=True)
+    target_field_plot = Column(String(150), nullable=True)
+    purpose_activity = Column(String(150), nullable=True)
+    handled_by = Column(String(100), nullable=False, default="Balram Farmer")
 
     # Operational traceability
     source_module = Column(String(100), nullable=False, default="INVENTORY")  # INVENTORY, CALENDAR, CROP_MGMT, FINANCE, CHATBOT
@@ -108,12 +148,30 @@ class InventoryTransaction(Base):
     related_plot_id = Column(String(36), nullable=True)
 
     # Audit remarks
-    reason = Column(String(255), nullable=False)  # e.g., "Procured 50 kg Urea", "Top dressing Maize Plot 1", "Physical count adjustment"
+    reason = Column(String(255), nullable=False, default="Inventory movement")
     notes = Column(Text, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True)
 
     # Relationships
     item = relationship("InventoryItem", back_populates="transactions")
+
+    def to_dict(self):
+        return {
+            "id": str(self.id),
+            "item_id": str(self.item_id),
+            "transaction_type": self.transaction_type,
+            "quantity": float(self.quantity),
+            "unit": self.unit,
+            "cost_per_unit": float(self.cost_per_unit) if self.cost_per_unit is not None else None,
+            "total_cost": float(self.total_cost) if self.total_cost is not None else None,
+            "transaction_date": self.transaction_date.isoformat() if self.transaction_date else None,
+            "reference_no": self.reference_no,
+            "target_field_plot": self.target_field_plot,
+            "purpose_activity": self.purpose_activity,
+            "handled_by": self.handled_by,
+            "notes": self.notes,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
 
 
 class FarmActivityTask(Base, TimestampMixin):
@@ -124,7 +182,7 @@ class FarmActivityTask(Base, TimestampMixin):
     __tablename__ = "farm_activity_tasks"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()), index=True)
-    user_id = Column(String(36), nullable=False, index=True)
+    user_id = Column(String(36), nullable=False, default="default-farmer", index=True)
     farm_id = Column(String(36), nullable=True, index=True)
     field_id = Column(String(36), nullable=True, index=True)  # Links to FarmField / Plot
 
@@ -161,7 +219,7 @@ class ActivityEvent(Base):
     __tablename__ = "activity_events"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()), index=True)
-    user_id = Column(String(36), nullable=False, index=True)
+    user_id = Column(String(36), nullable=False, default="default-farmer", index=True)
     event_type = Column(String(100), nullable=False, index=True)  # INVENTORY_PURCHASE, STOCK_CONSUMED, TASK_COMPLETED, SIMULATION_RUN, etc.
     module = Column(String(100), nullable=False)  # INVENTORY, CALENDAR, CROP_MGMT, DIGITAL_TWIN, FINANCE, CHATBOT
     entity_id = Column(String(36), nullable=True)

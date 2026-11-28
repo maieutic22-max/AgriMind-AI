@@ -16,6 +16,9 @@ from app.api.v1.routes.yield_prediction import router as yield_router
 from app.api.v1.routes.inventory import router as inventory_router
 from app.api.v1.routes.schemes import router as schemes_router
 from app.api.v1.routes.experts import router as experts_router
+from app.api.v1.routes.labour import router as labour_router
+from app.api.v1.routes.harvest import router as harvest_router
+from app.api.v1.routes.forecast import router as forecast_router
 
 api_v1_router = APIRouter()
 
@@ -36,4 +39,6 @@ api_v1_router.include_router(equipment_router)
 api_v1_router.include_router(inventory_router)
 api_v1_router.include_router(schemes_router)
 api_v1_router.include_router(experts_router)
-
+api_v1_router.include_router(labour_router)
+api_v1_router.include_router(harvest_router)
+api_v1_router.include_router(forecast_router)

@@ -30,6 +30,20 @@ from app.database.models.schemes_and_experts import (
     SchemeApplication,
     ExpertConsultation,
 )
+from app.database.models.labour import (
+    LabourWorker,
+    LabourAttendance,
+    LabourTask,
+    LabourPayment,
+)
+from app.database.models.harvest import (
+    HarvestBatch,
+    HarvestProcessing,
+    HarvestStorage,
+    HarvestMovement,
+    HarvestLoss,
+)
+from app.database.models.forecast import PriceForecastRecord
 
 __all__ = [
     "User",
@@ -63,4 +77,14 @@ __all__ = [
     "ActivityEvent",
     "SchemeApplication",
     "ExpertConsultation",
+    "LabourWorker",
+    "LabourAttendance",
+    "LabourTask",
+    "LabourPayment",
+    "HarvestBatch",
+    "HarvestProcessing",
+    "HarvestStorage",
+    "HarvestMovement",
+    "HarvestLoss",
+    "PriceForecastRecord",
 ]
