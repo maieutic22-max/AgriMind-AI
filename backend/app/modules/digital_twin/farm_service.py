@@ -1,6 +1,8 @@
 import uuid
 import copy
-from typing import List, Optional
+import logging
+from typing import List, Optional, Dict, Any
+import requests
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
@@ -16,6 +18,11 @@ from app.modules.digital_twin.schemas import (
     PlotResponse,
 )
 from app.modules.digital_twin.spatial_engine import SpatialEngine
+
+logger = logging.getLogger("agrimind.farm_service")
+
+# In-memory geocoding cache to minimize duplicate upstream calls
+_GEOCODE_CACHE: Dict[str, Dict[str, Any]] = {}
 
 class FarmService:
     @staticmethod
@@ -545,4 +552,101 @@ class FarmService:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Database error resetting farm layout: {str(exc)}",
             )
+
+    @staticmethod
+    def reverse_geocode(latitude: float, longitude: float) -> Dict[str, Any]:
+        """
+        Reverse geocodes GPS coordinates into structured administrative and address details
+        (State, District, Village/Taluka, Road, Postcode, Full Formatted Address).
+        Uses Nominatim with automatic fallback to BigDataCloud and coordinate-level fallback.
+        """
+        cache_key = f"{round(latitude, 4)}_{round(longitude, 4)}"
+        if cache_key in _GEOCODE_CACHE:
+            return _GEOCODE_CACHE[cache_key]
+
+        # 1. Primary: Nominatim (OpenStreetMap)
+        try:
+            url = f"https://nominatim.openstreetmap.org/reverse?lat={latitude}&lon={longitude}&format=jsonv2&addressdetails=1"
+            headers = {"User-Agent": "AgriMind-AI/1.0 (contact: info@agrimind.ai)"}
+            resp = requests.get(url, headers=headers, timeout=4)
+            if resp.status_code == 200:
+                d = resp.json()
+                addr = d.get("address", {})
+                village = (
+                    addr.get("village")
+                    or addr.get("town")
+                    or addr.get("city")
+                    or addr.get("suburb")
+                    or addr.get("hamlet")
+                    or addr.get("municipality")
+                )
+                district = (
+                    addr.get("state_district")
+                    or addr.get("district")
+                    or addr.get("county")
+                )
+                state = addr.get("state")
+                postcode = addr.get("postcode")
+                country = addr.get("country", "India")
+                parts = [addr.get("road"), addr.get("suburb"), village, district, state, postcode]
+                address_str = ", ".join([p for p in parts if p])
+
+                res = {
+                    "latitude": latitude,
+                    "longitude": longitude,
+                    "state": state,
+                    "district": district,
+                    "village": village,
+                    "address": address_str or d.get("display_name"),
+                    "full_name": d.get("display_name") or address_str,
+                    "postcode": postcode,
+                    "country": country,
+                }
+                _GEOCODE_CACHE[cache_key] = res
+                return res
+        except Exception as e:
+            logger.warning(f"Nominatim reverse geocode error for ({latitude}, {longitude}): {e}")
+
+        # 2. Secondary fallback: BigDataCloud client API
+        try:
+            url = f"https://api.bigdatacloud.net/data/reverse-geocode-client?latitude={latitude}&longitude={longitude}&localityLanguage=en"
+            resp = requests.get(url, timeout=4)
+            if resp.status_code == 200:
+                d = resp.json()
+                state = d.get("principalSubdivision")
+                village = d.get("locality") or d.get("city")
+                district = d.get("city") or village
+                country = d.get("countryName", "India")
+                addr_parts = [village, state, country]
+                address_str = ", ".join([p for p in addr_parts if p])
+
+                res = {
+                    "latitude": latitude,
+                    "longitude": longitude,
+                    "state": state,
+                    "district": district,
+                    "village": village,
+                    "address": address_str,
+                    "full_name": address_str,
+                    "postcode": d.get("postcode"),
+                    "country": country,
+                }
+                _GEOCODE_CACHE[cache_key] = res
+                return res
+        except Exception as e:
+            logger.warning(f"BigDataCloud reverse geocode error for ({latitude}, {longitude}): {e}")
+
+        # 3. Clean fallback when external services are unreachable
+        fallback = {
+            "latitude": latitude,
+            "longitude": longitude,
+            "state": None,
+            "district": None,
+            "village": None,
+            "address": None,
+            "full_name": f"{latitude:.4f}° N, {longitude:.4f}° E",
+            "postcode": None,
+            "country": "India",
+        }
+        return fallback
 

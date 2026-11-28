@@ -18,6 +18,7 @@ import {
   FarmLayoutResponse,
   FarmLayoutUpdateRequest,
   SpatialValidationResult,
+  ReverseGeocodeResult,
 } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
@@ -93,6 +94,13 @@ export const farmApi = {
 
   async getFarmById(farmId: string): Promise<Farm> {
     const res = await apiClient.get<{ data: Farm }>(`/farms/${farmId}`);
+    return res.data.data;
+  },
+
+  async reverseGeocode(latitude: number, longitude: number): Promise<ReverseGeocodeResult> {
+    const res = await apiClient.get<{ success: boolean; data: ReverseGeocodeResult }>(
+      `/farms/reverse-geocode?latitude=${latitude}&longitude=${longitude}`
+    );
     return res.data.data;
   },
 

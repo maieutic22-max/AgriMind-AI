@@ -247,6 +247,18 @@ class FarmDetailResponse(FarmResponse):
 
     model_config = ConfigDict(from_attributes=True)
 
+class ReverseGeocodeResponse(BaseModel):
+    latitude: float
+    longitude: float
+    state: Optional[str] = None
+    district: Optional[str] = None
+    village: Optional[str] = None
+    address: Optional[str] = None
+    full_name: Optional[str] = None
+    postcode: Optional[str] = None
+    country: Optional[str] = "India"
+
+
 
 # -------------------------------------------------------------
 # Weather & Crop Growth Prediction Schemas

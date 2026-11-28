@@ -1,6 +1,6 @@
 import uuid
 from typing import List, Optional
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 from app.database.connection import get_db
 from app.database.models.user import User
@@ -12,6 +12,7 @@ from app.modules.digital_twin.schemas import (
     FarmUpdate,
     FarmResponse,
     FarmDetailResponse,
+    ReverseGeocodeResponse,
     PlotCreate,
     PlotUpdate,
     PlotAgriculturalUpdate,
@@ -204,6 +205,22 @@ def list_farms(
     return ApiResponse(
         data=[_to_farm_response(f) for f in farms],
         message=f"Retrieved {len(farms)} farm(s)"
+    )
+
+@router.get(
+    "/farms/reverse-geocode",
+    response_model=ApiResponse[ReverseGeocodeResponse],
+    summary="Reverse geocode GPS coordinates to complete address details",
+)
+def reverse_geocode(
+    latitude: float = Query(..., ge=-90.0, le=90.0, description="Latitude in decimal degrees"),
+    longitude: float = Query(..., ge=-180.0, le=180.0, description="Longitude in decimal degrees"),
+    current_user: User = Depends(get_current_user),
+):
+    result = FarmService.reverse_geocode(latitude, longitude)
+    return ApiResponse(
+        data=ReverseGeocodeResponse(**result),
+        message="GPS coordinates reverse-geocoded to address details successfully"
     )
 
 @router.get(
