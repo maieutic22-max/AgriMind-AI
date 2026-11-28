@@ -22,7 +22,7 @@ class PlotService:
             name=plot_in.name,
             area_acres=plot_in.area_acres,
             soil_type=plot_in.soil_type or "Medium Black Clay Loam",
-            crop_type=plot_in.crop_type or "Maize",
+            crop_type=plot_in.crop_type,
             crop_variety=plot_in.crop_variety,
             planting_date=plot_in.planting_date,
             expected_harvest_date=plot_in.expected_harvest_date,
@@ -33,6 +33,11 @@ class PlotService:
             irrigation_type=plot_in.irrigation_type or "Drip Irrigation",
             irrigation_schedule=plot_in.irrigation_schedule,
             soil_moisture_pct=plot_in.soil_moisture_pct,
+            pump_discharge_lph=plot_in.pump_discharge_lph,
+            last_irrigated_at=plot_in.last_irrigated_at,
+            rotation_deg=plot_in.rotation_deg or 0.0,
+            row_spacing_m=plot_in.row_spacing_m or 0.8,
+            row_direction_deg=plot_in.row_direction_deg or 0.0,
             polygon_coords=plot_in.polygon_coords,
             status=plot_in.status or "ACTIVE"
         )

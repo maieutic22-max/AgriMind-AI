@@ -106,6 +106,12 @@ def init_db() -> Tuple[bool, str]:
             "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS irrigation_type VARCHAR(100) DEFAULT 'Drip Irrigation'",
             "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS irrigation_schedule VARCHAR(100)",
             "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS soil_moisture_pct NUMERIC(5, 2)",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS pump_discharge_lph NUMERIC(8, 2)",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS last_irrigated_at TIMESTAMP WITH TIME ZONE",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS rotation_deg NUMERIC(6, 2) DEFAULT 0",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS row_spacing_m NUMERIC(4, 2) DEFAULT 0.8",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS row_direction_deg NUMERIC(6, 2) DEFAULT 0",
+            "ALTER TABLE farms ADD COLUMN IF NOT EXISTS layout_config JSON",
             "ALTER TABLE equipment_bookings ADD COLUMN IF NOT EXISTS payment_status VARCHAR(50) DEFAULT 'PENDING_PAYMENT'",
             """
             DO $$

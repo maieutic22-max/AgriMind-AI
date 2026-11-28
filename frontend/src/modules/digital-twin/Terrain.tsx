@@ -1,160 +1,256 @@
+/**
+ * AgriMind AI — Agricultural Terrain & Landscape
+ * Directly ported and modernized from twin/AgriMind_Digital_Twin_V3.html
+ * 1800m vast agricultural ground plane with distant rolling hills,
+ * procedural canvas grass texture, textured dirt road grid, 3-wire perimeter fence,
+ * and specular rain puddles with dynamic opacity.
+ */
+
 import React, { useMemo } from 'react';
 import * as THREE from 'three';
+import { GlobalTextures, seededRandom } from './shaders/ProceduralTextures';
 
 interface TerrainProps {
   showRoads?: boolean;
   showIrrigation?: boolean;
   showFence?: boolean;
+  isWet?: boolean;
+}
+
+// Smoothstep mathematical helper
+function smoothstep(min: number, max: number, value: number): number {
+  const x = Math.min(max, Math.max(min, value));
+  const t = (x - min) / (max - min);
+  return t * t * (3 - 2 * t);
+}
+
+// Heightfield elevation formula ported from reference HTML's hf()
+function calculateTerrainHeight(x: number, z: number): number {
+  const d = Math.max(Math.abs(x) - 85, Math.abs(z) - 55, 0);
+  return (
+    smoothstep(0, 260, d) * (Math.sin(x * 0.011 + 1.0) * Math.cos(z * 0.009) * 0.5 + 0.5) * 55.0 +
+    smoothstep(0, 80, d) * (Math.sin(x * 0.05) * Math.cos(z * 0.06) * 2.5 + 2.5)
+  );
 }
 
 export const Terrain: React.FC<TerrainProps> = ({
   showRoads = true,
-  showIrrigation = true,
+  showIrrigation: _showIrrigation = true,
   showFence = true,
+  isWet = false,
 }) => {
-  // Generate gently rolling procedural agricultural terrain
+  // 1800m x 1800m Terrain with natural rolling perimeter hills
   const terrainGeometry = useMemo(() => {
-    const size = 90;
-    const segments = 45;
+    const size = 1800;
+    const segments = 100;
     const geom = new THREE.PlaneGeometry(size, size, segments, segments);
     geom.rotateX(-Math.PI / 2);
 
     const pos = geom.attributes.position;
+    const colors: number[] = [];
+
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
+      const y = calculateTerrainHeight(x, z);
+      pos.setY(i, y);
 
-      // Subtle undulating elevation for natural terrain (keeps center relatively flat for plots)
-      const distFromCenter = Math.sqrt(x * x + z * z);
-      const centerDampener = Math.min(1, Math.max(0, (distFromCenter - 14) / 25));
-
-      // Gentle natural rolling hills at perimeter
-      const elevation =
-        (Math.sin(x * 0.07) * Math.cos(z * 0.07) * 0.8 +
-          Math.sin(x * 0.15 + 1.2) * 0.4 +
-          Math.cos(z * 0.12) * 0.3) *
-        centerDampener;
-
-      pos.setY(i, elevation - 0.08);
+      // Vertex color grading matching reference HTML:
+      // lush green in farm basin, smoothly transitioning to golden-buff hill crests
+      const k = Math.min(1.0, Math.max(0.0, y / 40.0));
+      const r = 1.0 - 0.25 * k;
+      const g = 1.0 - 0.3 * k;
+      const b = 1.0 - 0.45 * k;
+      colors.push(r, g, b);
     }
 
+    geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     geom.computeVertexNormals();
     return geom;
   }, []);
 
-  // Perimeter boundary fence posts positions
-  const fencePosts = useMemo(() => {
-    const posts: [number, number, number][] = [];
-    const radius = 22;
-    const spacing = 4;
-    for (let x = -radius; x <= radius; x += spacing) {
-      posts.push([x, 0.4, -radius]);
-      posts.push([x, 0.4, radius]);
+  // Shared Procedural Materials
+  const materials = useMemo(() => {
+    const grassTex = GlobalTextures.grass;
+    const dirtTex = GlobalTextures.dirtRoad;
+
+    return {
+      terrainGrass: new THREE.MeshStandardMaterial({
+        map: grassTex,
+        vertexColors: true,
+        roughness: 1.0,
+      }),
+      dirtRoad: new THREE.MeshStandardMaterial({
+        map: dirtTex,
+        roughness: 1.0,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      }),
+      puddle: new THREE.MeshStandardMaterial({
+        color: '#4a5a66',
+        roughness: 0.05,
+        metalness: 0.3,
+        transparent: true,
+        opacity: isWet ? 0.7 : 0.0,
+      }),
+      fenceWood: new THREE.MeshStandardMaterial({
+        color: '#4a3020',
+        roughness: 0.85,
+      }),
+      fenceWire: new THREE.LineBasicMaterial({
+        color: '#777777',
+      }),
+    };
+  }, [isWet]);
+
+  // Road Lanes Configuration ported from reference HTML
+  const roadLanes = useMemo(() => {
+    return [-40, -20, 0, 20, 40];
+  }, []);
+
+  // Road Geometry generator with proportional UV repetition
+  const createRoadPlane = (w: number, d: number, rep: number = 6) => {
+    const g = new THREE.PlaneGeometry(w, d);
+    g.rotateX(-Math.PI / 2);
+    const u = g.attributes.uv;
+    for (let i = 0; i < u.count; i++) {
+      u.setXY(i, (u.getX(i) * w) / rep, (u.getY(i) * d) / rep);
     }
-    for (let z = -radius + spacing; z < radius; z += spacing) {
-      posts.push([-radius, 0.4, z]);
-      posts.push([radius, 0.4, z]);
+    return g;
+  };
+
+  const mainRoadGeom = useMemo(() => createRoadPlane(108, 5, 6), []);
+  const crossLaneGeom = useMemo(() => createRoadPlane(2.5, 43, 6), []);
+
+  // 9 Specular Rain Puddles along dirt roads
+  const puddles = useMemo(() => {
+    const arr: { x: number; z: number; radius: number }[] = [];
+    const lanes = [-40, -20, 0, 20, 40];
+    for (let i = 0; i < 9; i++) {
+      const radius = 0.8 + (i % 3) * 0.3;
+      const x = i < 5 ? lanes[i % 5] + ((i % 2) - 0.5) : -50 + i * 15;
+      const z = i < 5 ? (i % 2 === 0 ? -12 : 12) : ((i % 2) - 0.5) * 1.5;
+      arr.push({ x, z, radius });
     }
-    return posts;
+    return arr;
+  }, []);
+
+  // Perimeter Fence Posts & 3-Strand Wires
+  const fence = useMemo(() => {
+    const postPositions: [number, number][] = [];
+
+    // East & West lines
+    for (let x = -62; x <= 54; x += 3) {
+      postPositions.push([x, -30]);
+      postPositions.push([x, 30]);
+    }
+    // North & South lines (with entrance opening around z = 0)
+    for (let z = -27; z <= 27; z += 3) {
+      if (Math.abs(z) > 3.5) postPositions.push([-62, z]);
+      postPositions.push([54, z]);
+    }
+
+    // 3 Horizontal wire lines at y = 0.45, 0.85, 1.25
+    const wireCoords: number[] = [];
+    [0.45, 0.85, 1.25].forEach((y) => {
+      wireCoords.push(
+        -62, y, -30, 54, y, -30,
+        54, y, -30, 54, y, 30,
+        54, y, 30, -62, y, 30,
+        -62, y, 30, -62, y, 3.5,
+        -62, y, -3.5, -62, y, -30
+      );
+    });
+
+    const wireGeom = new THREE.BufferGeometry();
+    wireGeom.setAttribute('position', new THREE.Float32BufferAttribute(wireCoords, 3));
+
+    return { postPositions, wireGeom };
   }, []);
 
   return (
     <group>
-      {/* Main Agricultural Ground Surface with subtle natural contours */}
-      <mesh geometry={terrainGeometry} receiveShadow>
-        <meshStandardMaterial
-          color="#526344"
-          roughness={0.92}
-          metalness={0.04}
-          flatShading={false}
-        />
-      </mesh>
+      {/* 1. Rolling 1800m Terrain with Procedural Grass Texture & Vertex Colors */}
+      <mesh
+        geometry={terrainGeometry}
+        material={materials.terrainGrass}
+        receiveShadow
+      />
 
-      {/* Surrounding Farmland Buffer (Distant golden-green fields) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.2, 0]} receiveShadow>
-        <planeGeometry args={[180, 180]} />
-        <meshStandardMaterial color="#3b4831" roughness={0.95} />
-      </mesh>
-
-      {/* Farm Roads & Access Tracks */}
+      {/* 2. Structured Loam Dirt Roads & Tractor Cross-Lanes */}
       {showRoads && (
-        <group position={[0, 0.02, 0]}>
-          {/* Main East-West Farm Road */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]} receiveShadow>
-            <planeGeometry args={[46, 2.8]} />
-            <meshStandardMaterial color="#c2a27a" roughness={0.95} />
-          </mesh>
+        <group>
+          {/* Main East-West Artery Road (108m x 5m) */}
+          <mesh
+            geometry={mainRoadGeom}
+            material={materials.dirtRoad}
+            position={[-8, 0.03, 0]}
+            receiveShadow
+          />
 
-          {/* North-South Field Service Track */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-2, 0.015, 0]} receiveShadow>
-            <planeGeometry args={[2.4, 44]} />
-            <meshStandardMaterial color="#b89569" roughness={0.95} />
-          </mesh>
-
-          {/* Tractor Turnaround Area near Farmhouse */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-12, 0.012, 7]} receiveShadow>
-            <circleGeometry args={[5.5, 32]} />
-            <meshStandardMaterial color="#ba976c" roughness={0.96} />
-          </mesh>
-        </group>
-      )}
-
-      {/* Open Irrigation Canal System ("Paat") */}
-      {showIrrigation && (
-        <group position={[0, 0.03, 0]}>
-          {/* Concrete / Earthen Canal Bed */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, -2.1]} receiveShadow>
-            <planeGeometry args={[44, 0.9]} />
-            <meshStandardMaterial color="#78716c" roughness={0.9} />
-          </mesh>
-
-          {/* Translucent Sunlight-Reflecting Water Surface */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, -2.1]}>
-            <planeGeometry args={[43.8, 0.72]} />
-            <meshStandardMaterial
-              color="#38bdf8"
-              roughness={0.12}
-              metalness={0.2}
-              transparent
-              opacity={0.88}
+          {/* 5 North-South Access Lanes (2.5m x 43m) */}
+          {roadLanes.map((x) => (
+            <mesh
+              key={`lane-${x}`}
+              geometry={crossLaneGeom}
+              material={materials.dirtRoad}
+              position={[x, 0.032, 0]}
+              receiveShadow
             />
-          </mesh>
+          ))}
 
-          {/* Sluice Gate Outlets feeding into fields */}
-          {[-12, -4, 4, 12].map((xPos) => (
-            <group key={`sluice-${xPos}`} position={[xPos, 0.15, -2.1]}>
-              <mesh castShadow receiveShadow>
-                <boxGeometry args={[0.3, 0.35, 1.1]} />
-                <meshStandardMaterial color="#a8a29e" roughness={0.8} />
-              </mesh>
-              {/* Feeder Channel to plot */}
-              <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.1, -1.2]}>
-                <planeGeometry args={[0.35, 1.4]} />
-                <meshStandardMaterial color="#38bdf8" roughness={0.15} transparent opacity={0.85} />
-              </mesh>
-            </group>
+          {/* Dynamic Rain Puddles with Sky Reflection */}
+          {puddles.map((pud, i) => (
+            <mesh
+              key={`puddle-${i}`}
+              position={[pud.x, 0.045, pud.z]}
+              rotation={[-Math.PI / 2, 0, seededRandom() * 6.28]}
+            >
+              <circleGeometry args={[pud.radius, 16]} />
+              <primitive object={materials.puddle} attach="material" />
+            </mesh>
           ))}
         </group>
       )}
 
-      {/* Property Boundary Fence & Posts */}
+      {/* 3. Perimeter Boundary Fence with Posts, 3-Strand Wires, and Wooden Gate */}
       {showFence && (
         <group>
-          {fencePosts.map((pos, idx) => (
-            <mesh key={`post-${idx}`} position={pos} castShadow receiveShadow>
-              <cylinderGeometry args={[0.07, 0.08, 0.85, 8]} />
-              <meshStandardMaterial color="#713f12" roughness={0.85} />
+          {/* Fence Posts */}
+          {fence.postPositions.map(([x, z], i) => (
+            <mesh
+              key={`fence-post-${i}`}
+              position={[x, 0.65, z]}
+              castShadow
+              material={materials.fenceWood}
+            >
+              <boxGeometry args={[0.12, 1.3, 0.12]} />
             </mesh>
           ))}
 
-          {/* Perimeter Guide Bund */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
-            <ringGeometry args={[21.8, 22.3, 48]} />
-            <meshStandardMaterial color="#647455" roughness={0.9} />
+          {/* 3-Strand Galvanized Wire Lines */}
+          <lineSegments
+            geometry={fence.wireGeom}
+            material={materials.fenceWire}
+          />
+
+          {/* Gate Posts at West Farm Entrance */}
+          <mesh
+            position={[-62, 0.8, -3.5]}
+            material={materials.fenceWood}
+            castShadow
+          >
+            <boxGeometry args={[0.2, 1.6, 0.2]} />
+          </mesh>
+          <mesh
+            position={[-62, 0.8, 3.5]}
+            material={materials.fenceWood}
+            castShadow
+          >
+            <boxGeometry args={[0.2, 1.6, 0.2]} />
           </mesh>
         </group>
       )}
     </group>
   );
 };
-

@@ -6,7 +6,16 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 from app.database.models.farm import Farm, FarmField
 from app.database.models.user import User
-from app.modules.digital_twin.schemas import FarmCreate, FarmUpdate
+from app.modules.digital_twin.schemas import (
+    FarmCreate,
+    FarmUpdate,
+    FarmLayoutUpdateRequest,
+    FarmLayoutResponse,
+    SpatialValidationResponse,
+    SpatialErrorSchema,
+    PlotResponse,
+)
+from app.modules.digital_twin.spatial_engine import SpatialEngine
 
 class FarmService:
     @staticmethod
@@ -99,7 +108,7 @@ class FarmService:
                         name=plot_data.name.strip(),
                         area_acres=float(plot_data.area_acres),
                         soil_type=plot_data.soil_type,
-                        crop_type=getattr(plot_data, "crop_type", None) or "Maize",
+                        crop_type=getattr(plot_data, "crop_type", None),
                         crop_variety=getattr(plot_data, "crop_variety", None),
                         planting_date=getattr(plot_data, "planting_date", None),
                         expected_harvest_date=getattr(plot_data, "expected_harvest_date", None),
@@ -172,6 +181,8 @@ class FarmService:
             # Preserve existing properties in boundary_geojson via deepcopy
             current_geojson = copy.deepcopy(farm.boundary_geojson) if isinstance(farm.boundary_geojson, dict) else {"type": "Feature", "properties": {}}
             props = current_geojson.setdefault("properties", {})
+            old_lat = props.get("latitude")
+            old_lon = props.get("longitude")
 
             # Update name if provided
             if "name" in update_data and update_data["name"] is not None:
@@ -224,6 +235,17 @@ class FarmService:
             flag_modified(farm, "boundary_geojson")
             db.commit()
             db.refresh(farm)
+
+            # Invalidate weather cache when coordinates change
+            from app.modules.digital_twin.weather_service import WeatherService
+            new_lat = props.get("latitude")
+            new_lon = props.get("longitude")
+            if (old_lat != new_lat or old_lon != new_lon):
+                if old_lat is not None and old_lon is not None:
+                    WeatherService.invalidate_cache(old_lat, old_lon)
+                if new_lat is not None and new_lon is not None:
+                    WeatherService.invalidate_cache(new_lat, new_lon)
+
             return farm
         except HTTPException:
             db.rollback()
@@ -250,5 +272,277 @@ class FarmService:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Database transaction error while deleting farm: {type(exc).__name__}"
+            )
+
+    @staticmethod
+    def get_default_layout_config() -> dict:
+        """Generate a realistic, balanced default infrastructure layout for an Indian farm."""
+        return {
+            "placed_assets": [
+                {
+                    "id": "farmhouse_main",
+                    "type": "farmhouse",
+                    "name": "Kisan Bhavan (Farmhouse)",
+                    "position": [-52.0, 0.0, -10.0],
+                    "rotation": [0.0, 0.0, 0.0],
+                    "scale": [1.0, 1.0, 1.0],
+                    "metadata": {"has_solar_roof": True, "verandah": True}
+                },
+                {
+                    "id": "equipment_shed_1",
+                    "type": "equipment_shed",
+                    "name": "Machinery Shed & Implement Bay",
+                    "position": [47.0, 0.0, 14.0],
+                    "rotation": [0.0, 0.0, 0.0],
+                    "scale": [1.0, 1.0, 1.0],
+                    "metadata": {"capacity": 3}
+                },
+                {
+                    "id": "water_tank_elevated",
+                    "type": "water_tank",
+                    "name": "Elevated Irrigation Water Tank",
+                    "position": [47.0, 0.0, -25.0],
+                    "rotation": [0.0, 0.0, 0.0],
+                    "scale": [1.0, 1.0, 1.0],
+                    "metadata": {"capacity_litres": 20000}
+                },
+                {
+                    "id": "borewell_pumphouse",
+                    "type": "borewell",
+                    "name": "Borewell & Electric Pump House",
+                    "position": [47.0, 0.0, -14.0],
+                    "rotation": [0.0, 1.57, 0.0],
+                    "scale": [1.0, 1.0, 1.0],
+                    "metadata": {"discharge_lph": 5000}
+                },
+                {
+                    "id": "parking_bay_1",
+                    "type": "equipment_parking",
+                    "name": "Tractor & Implement Parking",
+                    "position": [42.0, 0.0, 7.0],
+                    "rotation": [0.0, 3.14, 0.0],
+                    "scale": [1.0, 1.0, 1.0],
+                    "metadata": {}
+                },
+                {
+                    "id": "tree_coconut_1",
+                    "type": "tree_coconut",
+                    "name": "Perimeter Coconut Palm 1",
+                    "position": [-58.0, 0.0, -24.0],
+                    "rotation": [0.0, 0.5, 0.0],
+                    "scale": [1.0, 1.0, 1.0],
+                },
+                {
+                    "id": "tree_coconut_2",
+                    "type": "tree_coconut",
+                    "name": "Perimeter Coconut Palm 2",
+                    "position": [-58.0, 0.0, 24.0],
+                    "rotation": [0.0, 1.2, 0.0],
+                    "scale": [1.0, 1.0, 1.0],
+                },
+                {
+                    "id": "tree_neem_1",
+                    "type": "tree_neem",
+                    "name": "Courtyard Shade Neem Tree",
+                    "position": [-44.0, 0.0, -18.0],
+                    "rotation": [0.0, 2.1, 0.0],
+                    "scale": [1.1, 1.1, 1.1],
+                }
+            ],
+            "roads": [
+                {"id": "main_road_ew", "start": [-70.0, 0.0], "end": [55.0, 0.0], "width": 5.0},
+                {"id": "lane_1", "start": [-40.0, -22.0], "end": [-40.0, 22.0], "width": 2.5},
+                {"id": "lane_2", "start": [-20.0, -22.0], "end": [-20.0, 22.0], "width": 2.5},
+                {"id": "lane_3", "start": [0.0, -22.0], "end": [0.0, 22.0], "width": 2.5},
+                {"id": "lane_4", "start": [20.0, -22.0], "end": [20.0, 22.0], "width": 2.5},
+                {"id": "lane_5", "start": [40.0, -22.0], "end": [40.0, 22.0], "width": 2.5},
+            ]
+        }
+
+    @staticmethod
+    def get_farm_layout(db: Session, farm_id: uuid.UUID, user: User) -> FarmLayoutResponse:
+        """
+        Retrieves complete farm layout including placed infrastructure assets,
+        child fields with their orientations and boundaries, and live spatial validation.
+        """
+        farm = FarmService.get_farm_by_id(db, farm_id, user)
+        layout_cfg = farm.layout_config or FarmService.get_default_layout_config()
+        placed_assets = layout_cfg.get("placed_assets", [])
+
+        # Fetch child fields
+        fields = (
+            db.query(FarmField)
+            .filter(FarmField.farm_id == farm.id)
+            .order_by(FarmField.created_at.asc())
+            .all()
+        )
+
+        # Convert fields to serializable dictionaries for spatial validation
+        plot_dicts = []
+        for f in fields:
+            plot_dicts.append({
+                "id": str(f.id),
+                "name": f.name,
+                "crop_type": f.crop_type or "Maize",
+                "polygon_coords": f.polygon_coords,
+                "rotation_deg": float(f.rotation_deg or 0.0),
+            })
+
+        # Run spatial validation
+        boundary_poly = None
+        if farm.boundary_geojson and isinstance(farm.boundary_geojson, dict):
+            coords = farm.boundary_geojson.get("coordinates")
+            if coords and len(coords) > 0:
+                boundary_poly = SpatialEngine.parse_polygon_coords(coords)
+
+        val_result = SpatialEngine.validate_layout(boundary_poly, plot_dicts, placed_assets)
+
+        val_response = SpatialValidationResponse(
+            is_valid=val_result.is_valid,
+            errors=[
+                SpatialErrorSchema(
+                    code=e.code,
+                    message=e.message,
+                    entity_type=e.entity_type,
+                    entity_id=e.entity_id,
+                    conflicting_entity_id=e.conflicting_entity_id,
+                    details=e.details,
+                )
+                for e in val_result.errors
+            ],
+            warnings=val_result.warnings,
+        )
+
+        return FarmLayoutResponse(
+            farm_id=farm.id,
+            farm_name=farm.name,
+            boundary_geojson=farm.boundary_geojson,
+            placed_assets=placed_assets,
+            plots=[PlotResponse.model_validate(f) for f in fields],
+            validation=val_response,
+        )
+
+    @staticmethod
+    def update_farm_layout(
+        db: Session,
+        farm_id: uuid.UUID,
+        user: User,
+        layout_in: FarmLayoutUpdateRequest,
+    ) -> FarmLayoutResponse:
+        """
+        Persists customized farm layout to PostgreSQL in an atomic transaction:
+        - Validates user farm ownership.
+        - Updates placed infrastructure assets, roads, and metadata in farm.layout_config.
+        - Updates field spatial coordinates, rotations, and agronomic parameters if provided.
+        - Executes spatial validation and returns validation feedback.
+        """
+        farm = FarmService.get_farm_by_id(db, farm_id, user)
+        try:
+            # 1. Update layout_config
+            current_config = dict(farm.layout_config or {})
+            current_config["placed_assets"] = [
+                asset.model_dump(exclude_unset=True) for asset in layout_in.placed_assets
+            ]
+            if layout_in.roads is not None:
+                current_config["roads"] = layout_in.roads
+            if layout_in.pipelines is not None:
+                current_config["pipelines"] = layout_in.pipelines
+            if layout_in.fences is not None:
+                current_config["fences"] = layout_in.fences
+
+            farm.layout_config = current_config
+            flag_modified(farm, "layout_config")
+
+            # 2. Update boundary if provided
+            if layout_in.boundary_geojson is not None:
+                farm.boundary_geojson = layout_in.boundary_geojson
+                flag_modified(farm, "boundary_geojson")
+
+            # 3. Update field records if provided
+            if layout_in.plots:
+                for plot_item in layout_in.plots:
+                    if not plot_item.id:
+                        continue
+                    try:
+                        plot_uuid = uuid.UUID(plot_item.id)
+                    except ValueError:
+                        continue
+
+                    field_rec = (
+                        db.query(FarmField)
+                        .filter(FarmField.id == plot_uuid, FarmField.farm_id == farm.id)
+                        .first()
+                    )
+                    if field_rec:
+                        if plot_item.polygon_coords is not None:
+                            field_rec.polygon_coords = plot_item.polygon_coords
+                            flag_modified(field_rec, "polygon_coords")
+                        if plot_item.rotation_deg is not None:
+                            field_rec.rotation_deg = plot_item.rotation_deg
+                        if plot_item.row_spacing_m is not None:
+                            field_rec.row_spacing_m = plot_item.row_spacing_m
+                        if plot_item.row_direction_deg is not None:
+                            field_rec.row_direction_deg = plot_item.row_direction_deg
+                        if plot_item.crop_type:
+                            field_rec.crop_type = plot_item.crop_type
+                        if plot_item.crop_variety is not None:
+                            field_rec.crop_variety = plot_item.crop_variety
+                        if plot_item.planting_date is not None:
+                            field_rec.planting_date = plot_item.planting_date
+                        if plot_item.irrigation_type:
+                            field_rec.irrigation_type = plot_item.irrigation_type
+                        if plot_item.area_acres and plot_item.area_acres > 0:
+                            field_rec.area_acres = plot_item.area_acres
+
+            db.commit()
+            db.refresh(farm)
+            return FarmService.get_farm_layout(db, farm.id, user)
+        except Exception as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Database transaction error while persisting farm layout: {type(exc).__name__}: {str(exc)}",
+            )
+
+    @staticmethod
+    def reset_farm_layout(db: Session, farm_id: uuid.UUID, user: User) -> FarmLayoutResponse:
+        """
+        Resets farm layout to default assets and default plot layout coordinates.
+        """
+        farm = FarmService.get_farm_by_id(db, farm_id, user)
+        try:
+            farm.layout_config = FarmService.get_default_layout_config()
+            flag_modified(farm, "layout_config")
+
+            # Reset child field layout coordinates to standard 2-column or 4-column grid
+            fields = (
+                db.query(FarmField)
+                .filter(FarmField.farm_id == farm.id)
+                .order_by(FarmField.created_at.asc())
+                .all()
+            )
+            for idx, f in enumerate(fields):
+                # Standard grid layout
+                cx = -30.0 + 20.0 * (idx % 4)
+                cz = -14.0 if idx < 4 else 14.0
+                f.rotation_deg = 0.0
+                f.row_spacing_m = 0.8
+                f.row_direction_deg = 0.0
+                f.polygon_coords = [
+                    [round(cx - 8.0, 2), round(cz - 7.0, 2)],
+                    [round(cx + 8.0, 2), round(cz - 7.0, 2)],
+                    [round(cx + 8.0, 2), round(cz + 7.0, 2)],
+                    [round(cx - 8.0, 2), round(cz + 7.0, 2)],
+                ]
+                flag_modified(f, "polygon_coords")
+
+            db.commit()
+            db.refresh(farm)
+            return FarmService.get_farm_layout(db, farm.id, user)
+        except Exception as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Database error resetting farm layout: {str(exc)}",
             )
 
