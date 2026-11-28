@@ -225,6 +225,18 @@ export interface PlotAgriculturalInput {
   last_irrigated_at?: string;
 }
 
+export interface ReverseGeocodeResult {
+  latitude: number;
+  longitude: number;
+  state?: string | null;
+  district?: string | null;
+  village?: string | null;
+  address?: string | null;
+  full_name?: string | null;
+  postcode?: string | null;
+  country?: string | null;
+}
+
 export interface Farm {
   id: string;
   user_id: string;

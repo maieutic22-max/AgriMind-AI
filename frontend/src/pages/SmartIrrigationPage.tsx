@@ -12,28 +12,15 @@ import {
 } from '../types';
 import { EventTimeline } from '../components/digital-twin/EventTimeline';
 import {
-  Droplets,
-  Calendar,
   Clock,
   AlertTriangle,
   CheckCircle2,
   CloudRain,
   Sprout,
   Activity,
-  Layers,
-  Sparkles,
-  RotateCcw,
-  Plus,
   Compass,
-  ArrowRight,
-  Info,
-  Timer,
   Check,
-  ChevronDown,
-  ChevronRight,
-  Tractor,
   AlertCircle,
-  Sprout,
 } from 'lucide-react';
 
 export const SmartIrrigationPage: React.FC = () => {
@@ -52,7 +39,7 @@ export const SmartIrrigationPage: React.FC = () => {
   const [growthPred, setGrowthPred] = useState<CropGrowthPrediction | null>(null);
   const [activeEquipment, setActiveEquipment] = useState<ActiveEquipmentItem[]>([]);
 
-  const [isLoading, setIsLoading] = useState(true);
+  const [, setIsLoading] = useState(true);
   const [isLoadingPlots, setIsLoadingPlots] = useState(false);
   const [isLoggingIrrigation, setIsLoggingIrrigation] = useState(false);
   const [showLogModal, setShowLogModal] = useState(false);
@@ -547,7 +534,7 @@ export const SmartIrrigationPage: React.FC = () => {
                     Pump Run Duration
                   </span>
                   <div className="text-2xl font-black text-purple-900">
-                    {plotRec.pump_duration_minutes !== null ? (
+                    {plotRec.pump_duration_minutes !== null && plotRec.pump_duration_minutes !== undefined ? (
                       `${Math.floor(plotRec.pump_duration_minutes / 60)}h ${plotRec.pump_duration_minutes % 60}m`
                     ) : (
                       <span className="text-xs font-bold text-purple-700">Set Flow Rate</span>

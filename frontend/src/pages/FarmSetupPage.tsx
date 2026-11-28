@@ -98,6 +98,8 @@ export const FarmSetupPage: React.FC = () => {
   const [editLongitude, setEditLongitude] = useState<number | ''>('');
   const [isUpdating, setIsUpdating] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [isDetectingEditGps, setIsDetectingEditGps] = useState(false);
+  const [editGpsNotice, setEditGpsNotice] = useState<string | null>(null);
 
   // Delete Confirmation Modal State
   const [deletingFarm, setDeletingFarm] = useState<Farm | null>(null);
@@ -124,7 +126,7 @@ export const FarmSetupPage: React.FC = () => {
   const calculatedAcres = areaUnit === 'hectares' ? +(totalArea * 2.47105).toFixed(2) : totalArea;
   const totalPlotArea = plots.reduce((acc, p) => acc + (Number(p.area_acres) || 0), 0);
 
-  // Browser GPS detection handler
+  // Browser GPS detection & Reverse Geocoding handler
   const handleDetectGPS = () => {
     if (!navigator.geolocation) {
       setGpsNotice('Geolocation is not supported by your browser.');
@@ -132,23 +134,121 @@ export const FarmSetupPage: React.FC = () => {
     }
 
     setIsDetectingGps(true);
-    setGpsNotice(null);
+    setGpsNotice('Acquiring GPS coordinates...');
 
     navigator.geolocation.getCurrentPosition(
-      (position) => {
+      async (position) => {
         const lat = +position.coords.latitude.toFixed(6);
         const lng = +position.coords.longitude.toFixed(6);
         setLatitude(lat);
         setLongitude(lng);
-        setGpsNotice(`GPS acquired: ${lat}° N, ${lng}° E`);
-        setIsDetectingGps(false);
+        setGpsNotice(`GPS acquired (${lat}° N, ${lng}° E). Resolving full address details...`);
+
+        try {
+          const geo = await farmApi.reverseGeocode(lat, lng);
+          if (geo.state) setStateName(geo.state);
+          if (geo.district) setDistrict(geo.district);
+          if (geo.village) setVillage(geo.village);
+          if (geo.address || geo.full_name) setAddress(geo.address || geo.full_name || '');
+          if (!farmName && (geo.village || geo.district)) {
+            setFarmName(`${geo.village || geo.district} Farm`);
+          }
+          const locParts = [geo.village, geo.district, geo.state].filter(Boolean);
+          setGpsNotice(`Location & Address resolved: ${locParts.join(', ')} (${lat}° N, ${lng}° E)`);
+        } catch (geoErr) {
+          console.warn('Backend reverse geocode failed, attempting browser direct lookup:', geoErr);
+          try {
+            const res = await fetch(
+              `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`
+            );
+            if (res.ok) {
+              const bdc = await res.json();
+              if (bdc.principalSubdivision) setStateName(bdc.principalSubdivision);
+              if (bdc.city) setDistrict(bdc.city);
+              const vil = bdc.locality || bdc.city;
+              if (vil) setVillage(vil);
+              const addr = [vil, bdc.principalSubdivision, bdc.countryName].filter(Boolean).join(', ');
+              if (addr) setAddress(addr);
+              if (!farmName && vil) setFarmName(`${vil} Farm`);
+              setGpsNotice(`Location & Address resolved: ${[vil, bdc.principalSubdivision].filter(Boolean).join(', ')} (${lat}° N, ${lng}° E)`);
+            } else {
+              setGpsNotice(`GPS acquired: ${lat}° N, ${lng}° E. Please verify state and district.`);
+            }
+          } catch {
+            setGpsNotice(`GPS acquired: ${lat}° N, ${lng}° E. (Address lookup unavailable, please enter address manually)`);
+          }
+        } finally {
+          setIsDetectingGps(false);
+        }
       },
       (error) => {
         setIsDetectingGps(false);
         if (error.code === error.PERMISSION_DENIED) {
-          setGpsNotice('Location permission was denied. Please enter coordinates manually.');
+          setGpsNotice('Location permission was denied. Please enter coordinates and address manually.');
         } else {
-          setGpsNotice('Unable to acquire GPS signal. Please enter coordinates manually.');
+          setGpsNotice('Unable to acquire GPS signal. Please enter coordinates and address manually.');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  };
+
+  const handleDetectEditGPS = () => {
+    if (!navigator.geolocation) {
+      setEditGpsNotice('Geolocation is not supported by your browser.');
+      return;
+    }
+
+    setIsDetectingEditGps(true);
+    setEditGpsNotice('Acquiring GPS coordinates...');
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const lat = +position.coords.latitude.toFixed(6);
+        const lng = +position.coords.longitude.toFixed(6);
+        setEditLatitude(lat);
+        setEditLongitude(lng);
+        setEditGpsNotice(`GPS acquired (${lat}° N, ${lng}° E). Resolving full address details...`);
+
+        try {
+          const geo = await farmApi.reverseGeocode(lat, lng);
+          if (geo.state) setEditState(geo.state);
+          if (geo.district) setEditDistrict(geo.district);
+          if (geo.village) setEditVillage(geo.village);
+          if (geo.address || geo.full_name) setEditAddress(geo.address || geo.full_name || '');
+          const locParts = [geo.village, geo.district, geo.state].filter(Boolean);
+          setEditGpsNotice(`Location & Address resolved: ${locParts.join(', ')} (${lat}° N, ${lng}° E)`);
+        } catch (geoErr) {
+          console.warn('Backend reverse geocode failed, attempting browser direct lookup:', geoErr);
+          try {
+            const res = await fetch(
+              `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`
+            );
+            if (res.ok) {
+              const bdc = await res.json();
+              if (bdc.principalSubdivision) setEditState(bdc.principalSubdivision);
+              if (bdc.city) setEditDistrict(bdc.city);
+              const vil = bdc.locality || bdc.city;
+              if (vil) setEditVillage(vil);
+              const addr = [vil, bdc.principalSubdivision, bdc.countryName].filter(Boolean).join(', ');
+              if (addr) setEditAddress(addr);
+              setEditGpsNotice(`Location & Address resolved: ${[vil, bdc.principalSubdivision].filter(Boolean).join(', ')} (${lat}° N, ${lng}° E)`);
+            } else {
+              setEditGpsNotice(`GPS acquired: ${lat}° N, ${lng}° E. Please verify state and district.`);
+            }
+          } catch {
+            setEditGpsNotice(`GPS acquired: ${lat}° N, ${lng}° E. (Address lookup unavailable, please enter address manually)`);
+          }
+        } finally {
+          setIsDetectingEditGps(false);
+        }
+      },
+      (error) => {
+        setIsDetectingEditGps(false);
+        if (error.code === error.PERMISSION_DENIED) {
+          setEditGpsNotice('Location permission was denied. Please enter coordinates and address manually.');
+        } else {
+          setEditGpsNotice('Unable to acquire GPS signal. Please enter coordinates and address manually.');
         }
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
@@ -638,14 +738,15 @@ export const FarmSetupPage: React.FC = () => {
                   onClick={handleDetectGPS}
                   disabled={isDetectingGps}
                   className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors self-start sm:self-auto disabled:opacity-50"
+                  title="Detect GPS coordinates and automatically populate State, District, Village and Address"
                 >
                   {isDetectingGps ? (
                     <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Detecting GPS...
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Detecting Location & Address...
                     </>
                   ) : (
                     <>
-                      <Crosshair className="w-3.5 h-3.5 text-emerald-700" /> Auto-Detect Current GPS
+                      <Crosshair className="w-3.5 h-3.5 text-emerald-700" /> Auto-Detect Location & Full Address
                     </>
                   )}
                 </button>
@@ -1058,6 +1159,36 @@ export const FarmSetupPage: React.FC = () => {
                   </select>
                 </div>
               </div>
+
+              <div className="flex items-center justify-between pt-2">
+                <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-emerald-600" /> Location & Geolocation
+                </span>
+                <button
+                  type="button"
+                  onClick={handleDetectEditGPS}
+                  disabled={isDetectingEditGps}
+                  className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold rounded-lg flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  title="Detect GPS coordinates and automatically populate State, District, Village and Address"
+                >
+                  {isDetectingEditGps ? (
+                    <>
+                      <Loader2 className="w-3 h-3 animate-spin" /> Detecting...
+                    </>
+                  ) : (
+                    <>
+                      <Crosshair className="w-3 h-3 text-emerald-700" /> Auto-Detect Location & Address
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {editGpsNotice && (
+                <div className="p-2 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 text-[11px] flex items-center gap-2">
+                  <Crosshair className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                  <span>{editGpsNotice}</span>
+                </div>
+              )}
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
