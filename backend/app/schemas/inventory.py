@@ -327,14 +327,21 @@ class InventoryAlertItem(BaseModel):
 
 
 class InventoryDashboardSummary(BaseModel):
+    success: bool = True
     total_items: int
     total_valuation: float
-    total_in_stock: int
-    low_stock_alerts_count: int
-    expiring_soon_count: int
-    expired_count: int
-    categories_summary: List[CategorySummaryItem]
-    active_alerts: List[InventoryAlertItem]
+    total_inventory_valuation: float = 0.0
+    total_in_stock: int = 0
+    low_stock_alerts_count: int = 0
+    low_stock_count: int = 0
+    out_of_stock_count: int = 0
+    expiring_soon_count: int = 0
+    expired_count: int = 0
+    categories_summary: List[CategorySummaryItem] = []
+    category_summaries: List[CategoryStockSummary] = []
+    comparable_unit_totals: List[ComparableUnitSummary] = []
+    recent_transactions: List[InventoryTransactionResponse] = []
+    active_alerts: List[InventoryAlertItem] = []
 
 
 class InventoryReportResponse(BaseModel):

@@ -24,6 +24,8 @@ from app.schemas.inventory import (
     StockConsumeRequest,
     StockAdjustRequest,
     CategorySummaryItem,
+    CategoryStockSummary,
+    ComparableUnitSummary,
     InventoryAlertItem,
     InventoryDashboardSummary,
     InventoryReportResponse,
@@ -463,24 +465,31 @@ def get_inventory_dashboard(
     # Recent transactions
     recent_txs = list_transactions(limit=10, db=db)
 
-    return {
-        "success": True,
-        "total_items": len(items_resp),
-        "total_valuation": total_val,
-        "total_inventory_valuation": total_val,
-        "total_in_stock": in_stock_cnt,
-        "low_stock_alerts_count": len(low_stock),
-        "low_stock_count": len(low_stock),
-        "out_of_stock_count": len(out_of_stock),
-        "expiring_soon_count": len(expiring_soon),
-        "expired_count": len(expired),
-        "categories_summary": cat_summary_list,
-        "category_summaries": cat_stock_summaries,
-        "comparable_unit_totals": [{"unit": "kg", "total_quantity": sum(i.quantity or 0.0 for i in items_resp if i.unit == "kg")}],
-        "recent_transactions": recent_txs,
-        "active_alerts": active_alerts,
-        "active_alert_strings": alert_strings,
-    }
+    return InventoryDashboardSummary(
+        success=True,
+        total_items=len(items_resp),
+        total_valuation=total_val,
+        total_inventory_valuation=total_val,
+        total_in_stock=in_stock_cnt,
+        low_stock_alerts_count=len(low_stock),
+        low_stock_count=len(low_stock),
+        out_of_stock_count=len(out_of_stock),
+        expiring_soon_count=len(expiring_soon),
+        expired_count=len(expired),
+        categories_summary=cat_summary_list,
+        category_summaries=[
+            CategoryStockSummary(
+                category=cs["category"],
+                item_count=cs["item_count"],
+                total_quantity_display=cs["total_quantity_display"],
+                valuation_inr=cs["valuation_inr"]
+            )
+            for cs in cat_stock_summaries
+        ],
+        comparable_unit_totals=[ComparableUnitSummary(unit="kg", total_quantity=sum(i.quantity or 0.0 for i in items_resp if i.unit == "kg"))],
+        recent_transactions=recent_txs,
+        active_alerts=active_alerts,
+    )
 
 
 # --------------------------------------------------------------------------
@@ -969,7 +978,7 @@ def get_inventory_alerts(db: Optional[Session] = Depends(get_db)):
     List all active low-stock warnings and expiring material reminders.
     """
     dash = get_inventory_dashboard(db=db)
-    return dash["active_alerts"]
+    return dash.active_alerts
 
 
 @router.get("/reports", response_model=InventoryReportResponse)
@@ -993,8 +1002,8 @@ def get_inventory_reports(db: Optional[Session] = Depends(get_db)):
     return InventoryReportResponse(
         generated_at=datetime.now().isoformat(),
         total_items=len(items_resp),
-        total_valuation=dash["total_valuation"],
-        categories_breakdown=dash["categories_summary"],
+        total_valuation=dash.total_valuation,
+        categories_breakdown=dash.categories_summary,
         low_stock_items=low_stock,
         expired_items=expired,
         expiring_soon_items=expiring,
