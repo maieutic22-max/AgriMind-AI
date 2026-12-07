@@ -19,6 +19,7 @@ import {
   AlertTriangle,
   XCircle,
   HelpCircle,
+  Sparkles,
 } from 'lucide-react';
 import { PlacedAsset, Plot, SpatialValidationResult } from '../../../types';
 
@@ -33,6 +34,7 @@ interface FarmLayoutEditorProps {
   onChangeAssets: (assets: PlacedAsset[]) => void;
   onSaveLayout: () => Promise<void>;
   onResetLayout: () => Promise<void>;
+  onAutoArrangeLayout?: () => Promise<void>;
   isSaving?: boolean;
   validationResult: SpatialValidationResult;
   onSwitchCameraPreset: (preset: 'top' | 'overview') => void;
@@ -78,6 +80,7 @@ export const FarmLayoutEditor: React.FC<FarmLayoutEditorProps> = ({
   onChangeAssets,
   onSaveLayout,
   onResetLayout,
+  onAutoArrangeLayout,
   isSaving = false,
   validationResult,
   onSwitchCameraPreset,
@@ -92,6 +95,7 @@ export const FarmLayoutEditor: React.FC<FarmLayoutEditorProps> = ({
   const [snapGrid, setSnapGrid] = useState<number>(1.0); // 1m, 0.5m, 0 (free)
   const [activeTab, setActiveTab] = useState<'inspector' | 'library' | 'validation'>('inspector');
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [showAutoArrangeConfirm, setShowAutoArrangeConfirm] = useState(false);
 
   // Push state to history
   const recordHistory = useCallback(
@@ -724,7 +728,7 @@ export const FarmLayoutEditor: React.FC<FarmLayoutEditorProps> = ({
         )}
       </div>
 
-      {/* Footer Controls: Save & Reset */}
+      {/* Footer Controls: Save, Auto-Arrange & Reset */}
       <div className="p-4 border-t border-white/10 bg-slate-950/80 space-y-2">
         <button
           type="button"
@@ -736,6 +740,16 @@ export const FarmLayoutEditor: React.FC<FarmLayoutEditorProps> = ({
           {isSaving ? 'Persisting Layout...' : 'Save Layout to PostgreSQL'}
         </button>
 
+        {onAutoArrangeLayout && (
+          <button
+            type="button"
+            onClick={() => setShowAutoArrangeConfirm(true)}
+            className="w-full py-2 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-400" /> Auto-Arrange / Regenerate Fields
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => setShowResetConfirm(true)}
@@ -744,6 +758,41 @@ export const FarmLayoutEditor: React.FC<FarmLayoutEditorProps> = ({
           <RotateCcw className="w-3.5 h-3.5" /> Reset Default Layout
         </button>
       </div>
+
+      {/* Auto-Arrange Confirmation Dialog */}
+      {showAutoArrangeConfirm && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-white/15 rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl">
+            <h3 className="text-base font-bold text-white flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-amber-400" /> Auto-Arrange Fields?
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              This will automatically arrange all fields into non-overlapping, area-proportional
+              agricultural bays that respect farm roads and perimeter fences, while preserving all crop
+              varieties, sowing dates, and infrastructure.
+            </p>
+            <div className="flex items-center gap-3 justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setShowAutoArrangeConfirm(false)}
+                className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setShowAutoArrangeConfirm(false);
+                  if (onAutoArrangeLayout) await onAutoArrangeLayout();
+                }}
+                className="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white"
+              >
+                Auto-Arrange
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Reset Confirmation Dialog */}
       {showResetConfirm && (

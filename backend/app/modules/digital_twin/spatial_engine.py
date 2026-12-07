@@ -236,7 +236,178 @@ class SpatialEngine:
     """
     Validates farm layouts, preventing overlaps, out-of-boundary placements,
     and invalid infrastructure collisions according to agronomic principles.
+    Also provides automatic, non-overlapping layout generation.
     """
+
+    @classmethod
+    def _compute_layout_slots(
+        cls, n_plots: int, asset_polys: Optional[List[List[Point2D]]] = None
+    ) -> List[Dict[str, Any]]:
+        """
+        Computes ordered, collision-free slot footprints for fields.
+        Respects main road (Z in [-2.5, 2.5]), 5 cross lanes (X in [-40, -20, 0, 20, 40]),
+        perimeter fences, and infrastructure assets.
+        """
+        cols_x = [-30.0, -10.0, 10.0, 30.0]
+        candidate_slots: List[Dict[str, Any]] = []
+
+        if n_plots <= 8:
+            # Single-tier bays (width up to 15.5m, depth up to 14.0m)
+            bays_north = [
+                {"center": (cols_x[0], -14.0), "max_w": 15.5, "max_d": 14.0},
+                {"center": (cols_x[1], -14.0), "max_w": 15.5, "max_d": 14.0},
+                {"center": (cols_x[2], -14.0), "max_w": 15.5, "max_d": 14.0},
+                {"center": (cols_x[3], -14.0), "max_w": 15.5, "max_d": 14.0},
+            ]
+            bays_south = [
+                {"center": (cols_x[0], 14.0), "max_w": 15.5, "max_d": 14.0},
+                {"center": (cols_x[1], 14.0), "max_w": 15.5, "max_d": 14.0},
+                {"center": (cols_x[2], 14.0), "max_w": 15.5, "max_d": 14.0},
+                {"center": (cols_x[3], 14.0), "max_w": 15.5, "max_d": 14.0},
+            ]
+
+            if n_plots == 1:
+                candidate_slots = [bays_north[1]]
+            elif n_plots == 2:
+                candidate_slots = [bays_north[0], bays_north[1]]
+            elif n_plots == 3:
+                # 3 North bays (matches canonical Green Valley layout)
+                candidate_slots = [bays_north[0], bays_north[1], bays_north[2]]
+            elif n_plots == 4:
+                candidate_slots = bays_north
+            elif n_plots == 5:
+                candidate_slots = bays_north + [bays_south[1]]
+            elif n_plots == 6:
+                candidate_slots = bays_north + [bays_south[1], bays_south[2]]
+            elif n_plots == 7:
+                candidate_slots = bays_north + [bays_south[0], bays_south[1], bays_south[2]]
+            else:
+                candidate_slots = bays_north + bays_south
+
+        elif n_plots <= 16:
+            # Two-tier bays along Z:
+            # North High (-18.5), North Low (-8.5), South Low (8.5), South High (18.5)
+            # Max width 15.5m, max depth 7.5m with 2.5m access pathways
+            tiers_z = [-18.5, -8.5, 8.5, 18.5]
+            for tz in tiers_z:
+                for cx in cols_x:
+                    candidate_slots.append({"center": (cx, tz), "max_w": 15.5, "max_d": 7.5})
+
+        else:
+            # Up to 32 slots: 2 sub-columns per column along X and 4 tiers along Z
+            tiers_z = [-18.5, -8.5, 8.5, 18.5]
+            for tz in tiers_z:
+                for cx in cols_x:
+                    candidate_slots.append({"center": (cx - 4.25, tz), "max_w": 6.8, "max_d": 7.5})
+                    candidate_slots.append({"center": (cx + 4.25, tz), "max_w": 6.8, "max_d": 7.5})
+
+        # Filter out any slots that conflict with placed assets
+        if asset_polys:
+            clean_slots = []
+            for s in candidate_slots:
+                cx, cz = s["center"]
+                hw = s["max_w"] / 2.0
+                hd = s["max_d"] / 2.0
+                poly = [
+                    (cx - hw, cz - hd),
+                    (cx + hw, cz - hd),
+                    (cx + hw, cz + hd),
+                    (cx - hw, cz + hd),
+                ]
+                has_collision = False
+                for ap in asset_polys:
+                    if GeometryMath.polygons_intersect(poly, ap):
+                        has_collision = True
+                        break
+                if not has_collision:
+                    clean_slots.append(s)
+            return clean_slots
+
+        return candidate_slots
+
+    @classmethod
+    def generate_automatic_layout(
+        cls,
+        plots: List[Dict[str, Any]],
+        farm_boundary_poly: Optional[List[Point2D]] = None,
+        placed_assets: Optional[List[Dict[str, Any]]] = None,
+        total_farm_acres: Optional[float] = None,
+    ) -> List[Dict[str, Any]]:
+        """
+        Generates an automatic, non-overlapping, collision-free, agronomic layout.
+        
+        Requirements:
+        1. Every field receives a unique valid position.
+        2. Field dimensions correspond to the configured field area (1 acre = 4046.8564224 m²).
+        3. All fields remain inside the farm perimeter boundary.
+        4. Fields do not overlap each other, roads (Z in [-2.5, 2.5] and lanes at X in [-40, -20, 0, 20, 40]),
+           or farm infrastructure (farmhouse, shed, tank, borewell).
+        5. Provides sufficient tractor and access corridors (>= 2m) between fields.
+        6. Preserves plot IDs, names, crop varieties, areas, and agricultural parameters.
+        """
+        if not plots:
+            return []
+
+        n_plots = len(plots)
+        if n_plots > 32:
+            raise ValueError(
+                f"Cannot auto-generate layout: Farm contains {n_plots} plots. "
+                "The 3D Digital Twin parcel accommodates up to 32 distinct plots with standard road clearances. "
+                "Please group contiguous plots."
+            )
+
+        if not farm_boundary_poly:
+            farm_boundary_poly = [
+                (-62.0, -30.0),
+                (54.0, -30.0),
+                (54.0, 30.0),
+                (-62.0, 30.0),
+            ]
+
+        # Extract placed asset polygons
+        asset_polys = []
+        if placed_assets:
+            for a in placed_assets:
+                asset_polys.append(cls.get_asset_polygon(a))
+
+        # Retrieve collision-free slots
+        slots = cls._compute_layout_slots(n_plots, asset_polys)
+        if len(slots) < n_plots:
+            raise ValueError(
+                f"Cannot place all {n_plots} fields: only {len(slots)} collision-free agricultural bays "
+                "are available given current infrastructure assets. Please reposition conflicting assets or reduce plot count."
+            )
+
+        updated_plots = []
+        for idx, plot in enumerate(plots):
+            slot = slots[idx]
+            cx, cz = slot["center"]
+            max_w, max_d = slot["max_w"], slot["max_d"]
+
+            area_acres = float(plot.get("area_acres") or 1.0)
+            # Area proportional linear scale factor:
+            scale = math.sqrt(max(0.01, area_acres))
+            # Standard single bay is sized for ~1.0 acre; if < 1.0 acre, scale down proportionally
+            w = min(max_w, max(4.5, round(max_w * min(1.0, scale), 2)))
+            d = min(max_d, max(4.0, round(max_d * min(1.0, scale), 2)))
+
+            hw = round(w / 2.0, 2)
+            hd = round(d / 2.0, 2)
+            polygon = [
+                [round(cx - hw, 2), round(cz - hd, 2)],
+                [round(cx + hw, 2), round(cz - hd, 2)],
+                [round(cx + hw, 2), round(cz + hd, 2)],
+                [round(cx - hw, 2), round(cz + hd, 2)],
+            ]
+
+            p_copy = dict(plot)
+            p_copy["polygon_coords"] = polygon
+            p_copy["rotation_deg"] = 0.0
+            p_copy["row_spacing_m"] = p_copy.get("row_spacing_m", 0.8)
+            p_copy["row_direction_deg"] = 0.0
+            updated_plots.append(p_copy)
+
+        return updated_plots
 
     @classmethod
     def parse_polygon_coords(cls, coords: Any) -> Optional[List[Point2D]]:

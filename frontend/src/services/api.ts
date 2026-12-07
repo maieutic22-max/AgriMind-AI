@@ -19,6 +19,12 @@ import {
   FarmLayoutUpdateRequest,
   SpatialValidationResult,
   ReverseGeocodeResult,
+  GeoJsonPolygon,
+  BoundaryMetadata,
+  FieldSatelliteOverview,
+  RunScanOutcome,
+  SatelliteScanRecord,
+  FieldObservationItem,
 } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
@@ -34,8 +40,8 @@ export const apiClient = axios.create({
 // Interceptor to attach JWT token
 apiClient.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('agrimind_token');
-    if (token && config.headers) {
+    const token = localStorage.getItem('agrimind_token') || 'demo-jwt-token-placeholder';
+    if (config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
@@ -207,5 +213,95 @@ export const farmApi = {
   async resetFarmLayout(farmId: string): Promise<FarmLayoutResponse> {
     const res = await apiClient.post<{ success: boolean; data: FarmLayoutResponse }>(`/farms/${farmId}/layout/reset`);
     return res.data.data;
+  },
+
+  async regenerateFarmLayout(farmId: string): Promise<FarmLayoutResponse> {
+    const res = await apiClient.post<{ success: boolean; data: FarmLayoutResponse }>(`/farms/${farmId}/layout/regenerate`);
+    return res.data.data;
+  },
+};
+
+export const satelliteScanApi = {
+  async getFieldOverview(fieldId: string): Promise<FieldSatelliteOverview> {
+    const res = await apiClient.get<{ success: boolean; data: FieldSatelliteOverview }>(
+      `/satellite-scan/fields/${fieldId}`
+    );
+    return res.data.data;
+  },
+
+  async saveFieldBoundary(
+    fieldId: string,
+    boundaryGeojson: GeoJsonPolygon,
+    boundaryLabel?: string | null
+  ): Promise<BoundaryMetadata> {
+    const res = await apiClient.put<{ success: boolean; data: BoundaryMetadata }>(
+      `/satellite-scan/fields/${fieldId}/boundary`,
+      { boundary_geojson: boundaryGeojson, ...(boundaryLabel ? { boundary_label: boundaryLabel } : {}) }
+    );
+    return res.data.data;
+  },
+
+  async runScan(
+    fieldId: string,
+    options?: {
+      force_refresh?: boolean;
+      lookback_days?: number;
+      max_scene_cloud_pct?: number;
+      ndvi_drop_threshold?: number;
+      min_patch_pixels?: number;
+    }
+  ): Promise<RunScanOutcome> {
+    const res = await apiClient.post<{ success: boolean; data: RunScanOutcome }>(
+      `/satellite-scan/fields/${fieldId}/scans`,
+      options || {},
+      { timeout: 60000 }
+    );
+    return res.data.data;
+  },
+
+  async getSavedScan(fieldId: string, scanId: string): Promise<SatelliteScanRecord> {
+    const res = await apiClient.get<{ success: boolean; data: SatelliteScanRecord }>(
+      `/satellite-scan/fields/${fieldId}/scans/${scanId}`
+    );
+    return res.data.data;
+  },
+
+  async createObservation(
+    fieldId: string,
+    scanId: string,
+    payload: { note: string; patch_id?: string | null; photo?: File | null }
+  ): Promise<FieldObservationItem> {
+    const formData = new FormData();
+    formData.append('note', payload.note);
+    if (payload.patch_id) {
+      formData.append('patch_id', payload.patch_id);
+    }
+    if (payload.photo) {
+      formData.append('photo', payload.photo);
+    }
+    const res = await apiClient.post<{ success: boolean; data: FieldObservationItem }>(
+      `/satellite-scan/fields/${fieldId}/scans/${scanId}/observations`,
+      formData,
+      {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 20000,
+      }
+    );
+    return res.data.data;
+  },
+
+  async listObservations(fieldId: string): Promise<FieldObservationItem[]> {
+    const res = await apiClient.get<{ success: boolean; data: FieldObservationItem[] }>(
+      `/satellite-scan/fields/${fieldId}/observations`
+    );
+    return res.data.data;
+  },
+
+  async fetchObservationPhotoBlobUrl(observationId: string): Promise<string> {
+    const res = await apiClient.get<Blob>(
+      `/satellite-scan/observations/${observationId}/photo`,
+      { responseType: 'blob' }
+    );
+    return URL.createObjectURL(res.data);
   },
 };

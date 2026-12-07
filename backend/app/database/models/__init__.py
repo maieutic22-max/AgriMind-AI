@@ -18,6 +18,11 @@ from app.database.models.equipment import (
     OwnerPaymentProfile,
     EquipmentRentalPayment,
 )
+from app.database.models.satellite import (
+    SatelliteScan,
+    SatellitePatch,
+    FieldObservation,
+)
 
 __all__ = [
     "User",
@@ -42,4 +47,7 @@ __all__ = [
     "EquipmentBooking",
     "OwnerPaymentProfile",
     "EquipmentRentalPayment",
+    "SatelliteScan",
+    "SatellitePatch",
+    "FieldObservation",
 ]

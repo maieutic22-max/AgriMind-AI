@@ -397,6 +397,22 @@ def reset_farm_layout(
         message="Farm layout reset to default configuration"
     )
 
+@router.post(
+    "/farms/{farm_id}/layout/regenerate",
+    response_model=ApiResponse[FarmLayoutResponse],
+    summary="Auto-arrange fields into collision-free, area-proportional layout"
+)
+def regenerate_farm_layout(
+    farm_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    layout = FarmService.regenerate_farm_layout(db=db, farm_id=farm_id, user=current_user)
+    return ApiResponse(
+        data=layout,
+        message="Farm fields automatically arranged into collision-free layout"
+    )
+
 
 # =========================================================================
 # Plot / Field Endpoints

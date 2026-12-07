@@ -821,4 +821,5 @@ export * from './profitability';
 export * from './market';
 export * from './fpo';
 export * from './equipment';
+export * from './satellite';
 

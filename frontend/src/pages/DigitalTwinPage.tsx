@@ -145,9 +145,13 @@ export const DigitalTwinPage: React.FC = () => {
   const [isLoadingWeather, setIsLoadingWeather] = useState(false);
 
   // UI Panels state
-  const [isLeftDrawerOpen, setIsLeftDrawerOpen] = useState(true);
-  const [isRightDrawerOpen, setIsRightDrawerOpen] = useState(true);
+  const queryParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const initialLeftDrawer = queryParams ? queryParams.get('leftDrawer') !== 'false' : true;
+  const initialRightDrawer = queryParams ? queryParams.get('rightDrawer') !== 'false' : true;
+  const [isLeftDrawerOpen, setIsLeftDrawerOpen] = useState(initialLeftDrawer);
+  const [isRightDrawerOpen, setIsRightDrawerOpen] = useState(initialRightDrawer);
   const [showForecastStrip, setShowForecastStrip] = useState(false);
+  const [isAutoArranging, setIsAutoArranging] = useState(false);
 
   // Timeline Slider state
   const [timelineDay, setTimelineDay] = useState<number>(35);
@@ -246,6 +250,30 @@ export const DigitalTwinPage: React.FC = () => {
     },
     []
   );
+
+  // Auto-arrange layout handler
+  const handleAutoArrange = async () => {
+    if (!selectedFarmId) return;
+    setIsAutoArranging(true);
+    try {
+      const res = await farmApi.regenerateFarmLayout(selectedFarmId);
+      if (res.plots && res.plots.length > 0) {
+        const decoratedPlots: Plot[] = res.plots.map((p, idx) => ({
+          ...p,
+          crop_type: p.crop_type || CROP_OPTIONS[idx % CROP_OPTIONS.length],
+          growth_stage: p.growth_stage || (idx % 2 === 0 ? 'Vegetative' : 'Flowering'),
+          irrigation_type: p.irrigation_type || (idx % 2 === 0 ? 'Drip Irrigation' : 'Canal Furrow'),
+          soil_moisture: p.soil_moisture || Math.round(60 + ((idx * 7) % 25)),
+          health_score: p.health_score || Math.round(85 + ((idx * 4) % 12)),
+        }));
+        setPlots(decoratedPlots);
+      }
+    } catch (err) {
+      console.error('Failed to auto-arrange farm layout:', err);
+    } finally {
+      setIsAutoArranging(false);
+    }
+  };
 
   // Load user farms on mount
   const loadUserFarms = useCallback(async () => {
@@ -748,7 +776,18 @@ export const DigitalTwinPage: React.FC = () => {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 uppercase tracking-wider">
                     <span>Parcels ({plots.length})</span>
-                    <span className="text-[10px] font-normal text-slate-400">Click to focus</span>
+                    {activeFarm && !isDemoMode && (
+                      <button
+                        type="button"
+                        onClick={handleAutoArrange}
+                        disabled={isAutoArranging}
+                        title="Auto-Arrange fields into collision-free layout"
+                        className="text-[10px] text-amber-700 hover:text-amber-800 font-semibold flex items-center gap-1 hover:underline disabled:opacity-50"
+                      >
+                        <Sparkles className="w-3 h-3 text-amber-600" />
+                        {isAutoArranging ? 'Arranging...' : 'Auto-Arrange'}
+                      </button>
+                    )}
                   </div>
 
                   <div className="space-y-1.5 max-h-[380px] overflow-y-auto pr-1">

@@ -108,7 +108,40 @@ class FarmService:
             db.flush()  # obtain farm.id for nested relationships
 
             if farm_in.plots:
-                for plot_data in farm_in.plots:
+                # Check if incoming plots need automatic layout generation
+                raw_plots_dict = [
+                    {
+                        "id": str(i),
+                        "name": p.name.strip(),
+                        "area_acres": float(p.area_acres),
+                        "polygon_coords": p.polygon_coords,
+                        "crop_type": getattr(p, "crop_type", None) or "Maize",
+                    }
+                    for i, p in enumerate(farm_in.plots)
+                ]
+
+                # Automatic layout is triggered if any plot is missing coords or has overlapping/colliding coordinates
+                needs_auto_layout = any(not p["polygon_coords"] for p in raw_plots_dict)
+                if not needs_auto_layout:
+                    val = SpatialEngine.validate_layout(None, raw_plots_dict, [])
+                    if not val.is_valid:
+                        needs_auto_layout = True
+
+                if needs_auto_layout:
+                    default_assets = FarmService.get_default_layout_config().get("placed_assets", [])
+                    raw_plots_dict = SpatialEngine.generate_automatic_layout(
+                        raw_plots_dict,
+                        farm_boundary_poly=None,
+                        placed_assets=default_assets,
+                        total_farm_acres=total_acres,
+                    )
+
+                for idx, plot_data in enumerate(farm_in.plots):
+                    assigned_coords = (
+                        raw_plots_dict[idx]["polygon_coords"]
+                        if needs_auto_layout
+                        else plot_data.polygon_coords
+                    )
                     plot = FarmField(
                         id=uuid.uuid4(),
                         farm_id=farm.id,
@@ -126,7 +159,7 @@ class FarmService:
                         irrigation_type=getattr(plot_data, "irrigation_type", None) or "Drip Irrigation",
                         irrigation_schedule=getattr(plot_data, "irrigation_schedule", None),
                         soil_moisture_pct=getattr(plot_data, "soil_moisture_pct", None),
-                        polygon_coords=plot_data.polygon_coords,
+                        polygon_coords=assigned_coords,
                         status=plot_data.status or "ACTIVE"
                     )
                     db.add(plot)
@@ -514,33 +547,42 @@ class FarmService:
     @staticmethod
     def reset_farm_layout(db: Session, farm_id: uuid.UUID, user: User) -> FarmLayoutResponse:
         """
-        Resets farm layout to default assets and default plot layout coordinates.
+        Resets farm layout to default assets and dynamically computed, collision-free,
+        area-proportional plot layout coordinates.
         """
         farm = FarmService.get_farm_by_id(db, farm_id, user)
         try:
             farm.layout_config = FarmService.get_default_layout_config()
             flag_modified(farm, "layout_config")
 
-            # Reset child field layout coordinates to standard 2-column or 4-column grid
             fields = (
                 db.query(FarmField)
                 .filter(FarmField.farm_id == farm.id)
                 .order_by(FarmField.created_at.asc())
                 .all()
             )
+            plot_dicts = [
+                {
+                    "id": str(f.id),
+                    "name": f.name,
+                    "area_acres": float(f.area_acres),
+                    "crop_type": f.crop_type,
+                    "row_spacing_m": float(f.row_spacing_m or 0.8),
+                }
+                for f in fields
+            ]
+            placed_assets = farm.layout_config.get("placed_assets", [])
+            auto_plots = SpatialEngine.generate_automatic_layout(
+                plot_dicts,
+                farm_boundary_poly=None,
+                placed_assets=placed_assets,
+                total_farm_acres=float(farm.total_acres),
+            )
             for idx, f in enumerate(fields):
-                # Standard grid layout
-                cx = -30.0 + 20.0 * (idx % 4)
-                cz = -14.0 if idx < 4 else 14.0
                 f.rotation_deg = 0.0
-                f.row_spacing_m = 0.8
+                f.row_spacing_m = auto_plots[idx]["row_spacing_m"]
                 f.row_direction_deg = 0.0
-                f.polygon_coords = [
-                    [round(cx - 8.0, 2), round(cz - 7.0, 2)],
-                    [round(cx + 8.0, 2), round(cz - 7.0, 2)],
-                    [round(cx + 8.0, 2), round(cz + 7.0, 2)],
-                    [round(cx - 8.0, 2), round(cz + 7.0, 2)],
-                ]
+                f.polygon_coords = auto_plots[idx]["polygon_coords"]
                 flag_modified(f, "polygon_coords")
 
             db.commit()
@@ -551,6 +593,56 @@ class FarmService:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Database error resetting farm layout: {str(exc)}",
+            )
+
+    @staticmethod
+    def regenerate_farm_layout(db: Session, farm_id: uuid.UUID, user: User) -> FarmLayoutResponse:
+        """
+        Auto-arranges fields into non-overlapping, area-proportional positions
+        while preserving all agricultural data, IDs, crop varieties, sowing dates,
+        and customized placed infrastructure assets.
+        """
+        farm = FarmService.get_farm_by_id(db, farm_id, user)
+        try:
+            fields = (
+                db.query(FarmField)
+                .filter(FarmField.farm_id == farm.id)
+                .order_by(FarmField.created_at.asc())
+                .all()
+            )
+            plot_dicts = [
+                {
+                    "id": str(f.id),
+                    "name": f.name,
+                    "area_acres": float(f.area_acres),
+                    "crop_type": f.crop_type,
+                    "row_spacing_m": float(f.row_spacing_m or 0.8),
+                }
+                for f in fields
+            ]
+            layout_cfg = farm.layout_config or FarmService.get_default_layout_config()
+            placed_assets = layout_cfg.get("placed_assets", [])
+            auto_plots = SpatialEngine.generate_automatic_layout(
+                plot_dicts,
+                farm_boundary_poly=None,
+                placed_assets=placed_assets,
+                total_farm_acres=float(farm.total_acres),
+            )
+            for idx, f in enumerate(fields):
+                f.rotation_deg = 0.0
+                f.row_spacing_m = auto_plots[idx]["row_spacing_m"]
+                f.row_direction_deg = 0.0
+                f.polygon_coords = auto_plots[idx]["polygon_coords"]
+                flag_modified(f, "polygon_coords")
+
+            db.commit()
+            db.refresh(farm)
+            return FarmService.get_farm_layout(db, farm.id, user)
+        except Exception as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Database error regenerating farm layout: {str(exc)}",
             )
 
     @staticmethod

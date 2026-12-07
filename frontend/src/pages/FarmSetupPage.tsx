@@ -374,16 +374,10 @@ export const FarmSetupPage: React.FC = () => {
         total_area: Number(totalArea),
         area_unit: areaUnit,
         boundary_geojson: boundaryGeoJSON,
-        plots: plots.map((p, idx) => ({
+        plots: plots.map((p) => ({
           name: p.name.trim(),
           area_acres: Number(p.area_acres),
           soil_type: p.soil_type,
-          polygon_coords: [
-            [idx * 4 - 4, -2],
-            [idx * 4 + 2, -2],
-            [idx * 4 + 2, 4],
-            [idx * 4 - 4, 4],
-          ],
           status: 'ACTIVE',
         })),
       };

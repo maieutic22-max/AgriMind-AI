@@ -6,15 +6,48 @@ from app.database.models.farm import Farm, FarmField
 from app.database.models.user import User
 from app.modules.digital_twin.schemas import PlotCreate, PlotUpdate
 from app.modules.digital_twin.farm_service import FarmService
+from app.modules.digital_twin.spatial_engine import SpatialEngine
 
 class PlotService:
     @staticmethod
     def create_plot(db: Session, farm_id: uuid.UUID, user: User, plot_in: PlotCreate) -> FarmField:
         """
         Creates a new plot associated with a verified user-owned farm.
+        Auto-generates non-overlapping coordinates if none are provided.
         """
         # Validates farm existence and ownership
         farm = FarmService.get_farm_by_id(db, farm_id, user)
+
+        coords = plot_in.polygon_coords
+        if not coords:
+            existing_fields = (
+                db.query(FarmField)
+                .filter(FarmField.farm_id == farm.id)
+                .order_by(FarmField.created_at.asc())
+                .all()
+            )
+            plot_dicts = [
+                {
+                    "id": str(f.id),
+                    "name": f.name,
+                    "area_acres": float(f.area_acres),
+                    "polygon_coords": f.polygon_coords,
+                }
+                for f in existing_fields
+            ]
+            plot_dicts.append({
+                "id": "new_plot",
+                "name": plot_in.name,
+                "area_acres": float(plot_in.area_acres),
+            })
+            placed_assets = (farm.layout_config or {}).get("placed_assets", [])
+            auto_plots = SpatialEngine.generate_automatic_layout(
+                plot_dicts,
+                farm_boundary_poly=None,
+                placed_assets=placed_assets,
+                total_farm_acres=float(farm.total_acres),
+            )
+            coords = auto_plots[-1]["polygon_coords"]
 
         plot = FarmField(
             id=uuid.uuid4(),
@@ -38,7 +71,7 @@ class PlotService:
             rotation_deg=plot_in.rotation_deg or 0.0,
             row_spacing_m=plot_in.row_spacing_m or 0.8,
             row_direction_deg=plot_in.row_direction_deg or 0.0,
-            polygon_coords=plot_in.polygon_coords,
+            polygon_coords=coords,
             status=plot_in.status or "ACTIVE"
         )
         db.add(plot)

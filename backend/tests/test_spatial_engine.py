@@ -224,3 +224,62 @@ def test_spatial_engine_tree_orchard_exception():
     ]
     res_orchard = SpatialEngine.validate_layout(boundary, orchard_plots, tree_asset)
     assert res_orchard.is_valid is True
+
+
+def test_automatic_layout_generation_3_plots():
+    """Verify 3-plot layout (such as Dharwad Farm or Green Valley) generates valid, non-overlapping plots."""
+    plots = [
+        {"id": "plot_1", "name": "Main Plot", "area_acres": 2.0},
+        {"id": "plot_2", "name": "Plot 2", "area_acres": 0.1},
+        {"id": "plot_3", "name": "Plot 3", "area_acres": 0.1},
+    ]
+    auto_plots = SpatialEngine.generate_automatic_layout(plots)
+    assert len(auto_plots) == 3
+
+    # All plots must have polygon coordinates
+    for p in auto_plots:
+        assert "polygon_coords" in p
+        assert len(p["polygon_coords"]) == 4
+
+    # Area-proportional dimensions: Main Plot (2.0 ac) must be strictly larger than Plot 2 (0.1 ac)
+    p1_bounds = GeometryMath.compute_bounds(auto_plots[0]["polygon_coords"])
+    p2_bounds = GeometryMath.compute_bounds(auto_plots[1]["polygon_coords"])
+    p1_w = p1_bounds[1] - p1_bounds[0]
+    p1_d = p1_bounds[3] - p1_bounds[2]
+    p2_w = p2_bounds[1] - p2_bounds[0]
+    p2_d = p2_bounds[3] - p2_bounds[2]
+    assert p1_w * p1_d > p2_w * p2_d * 2  # Plot 1 area significantly larger
+
+    # All plots must be outside the main road corridor (Z in [-2.5, 2.5])
+    for p in auto_plots:
+        poly = p["polygon_coords"]
+        for pt in poly:
+            # For North fields, z must be <= -4.0 (clear of -2.5 road buffer)
+            assert pt[1] <= -4.0 or pt[1] >= 4.0
+
+    # Validation must pass with 0 errors
+    result = SpatialEngine.validate_layout(None, auto_plots, [])
+    assert result.is_valid is True
+    assert len(result.errors) == 0
+
+
+def test_automatic_layout_generation_various_sizes():
+    """Verify auto-generation handles 1, 4, 8, and 16 plots without overlaps or collisions."""
+    for n in [1, 4, 8, 16]:
+        test_plots = [
+            {"id": f"p_{i}", "name": f"Field {i}", "area_acres": 1.0 + (i * 0.2)}
+            for i in range(n)
+        ]
+        res_plots = SpatialEngine.generate_automatic_layout(test_plots)
+        assert len(res_plots) == n
+
+        val = SpatialEngine.validate_layout(None, res_plots, [])
+        assert val.is_valid is True, f"Failed for n={n}: {val.errors}"
+
+
+def test_automatic_layout_generation_exceeds_capacity():
+    """Verify error is raised if plot count exceeds maximum physical capacity."""
+    too_many_plots = [{"id": f"p_{i}", "name": f"Plot {i}", "area_acres": 1.0} for i in range(35)]
+    with pytest.raises(ValueError, match="accommodates up to 32 distinct plots"):
+        SpatialEngine.generate_automatic_layout(too_many_plots)
+

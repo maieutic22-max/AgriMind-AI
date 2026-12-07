@@ -47,6 +47,26 @@ class Settings(BaseSettings):
     MANDI_API_KEY: str = ""
     DISEASE_API_URL: str = "http://localhost:5000/api/v1/diagnose"
     DISEASE_API_KEY: str = ""
+
+    # Copernicus Data Space Ecosystem (Sentinel Hub APIs for Satellite Scan)
+    COPERNICUS_CLIENT_ID: str = ""
+    COPERNICUS_CLIENT_SECRET: str = ""
+    COPERNICUS_TOKEN_URL: str = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
+    COPERNICUS_CATALOG_URL: str = "https://sh.dataspace.copernicus.eu/api/v1/catalog/1.0.0/search"
+    COPERNICUS_PROCESS_URL: str = "https://sh.dataspace.copernicus.eu/api/v1/process"
+
+    # Satellite Scan Configurable Analysis Defaults
+    SATELLITE_LOOKBACK_DAYS: int = 90
+    SATELLITE_MAX_SCENE_CLOUD_PCT: float = 35.0
+    SATELLITE_MIN_USABLE_COVERAGE_PCT: float = 50.0
+    SATELLITE_MIN_USABLE_PIXELS: int = 15
+    SATELLITE_NDVI_DROP_THRESHOLD: float = 0.15
+    SATELLITE_MIN_BASELINE_NDVI: float = 0.20
+    SATELLITE_MIN_PATCH_PIXELS: int = 3
+    SATELLITE_MAX_PATCHES: int = 10
+    SATELLITE_RESOLUTION_M: float = 10.0
+    SATELLITE_MIN_CAPTURE_GAP_DAYS: int = 1
+    SATELLITE_ACQUISITION_WINDOW_SECONDS: int = 15
     
     model_config = SettingsConfigDict(
         env_file=(

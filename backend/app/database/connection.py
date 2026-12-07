@@ -111,6 +111,9 @@ def init_db() -> Tuple[bool, str]:
             "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS rotation_deg NUMERIC(6, 2) DEFAULT 0",
             "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS row_spacing_m NUMERIC(4, 2) DEFAULT 0.8",
             "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS row_direction_deg NUMERIC(6, 2) DEFAULT 0",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS gps_boundary_geojson JSON",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS gps_boundary_hash VARCHAR(64)",
+            "ALTER TABLE farm_fields ADD COLUMN IF NOT EXISTS gps_boundary_label VARCHAR(255)",
             "ALTER TABLE farms ADD COLUMN IF NOT EXISTS layout_config JSON",
             "ALTER TABLE equipment_bookings ADD COLUMN IF NOT EXISTS payment_status VARCHAR(50) DEFAULT 'PENDING_PAYMENT'",
             """

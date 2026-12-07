@@ -143,7 +143,11 @@ export const FarmScene: React.FC<FarmSceneProps> = ({
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
 
   // Mode: Live Digital Twin Mode vs Farm Layout Editor Mode
-  const [isEditorMode, setIsEditorMode] = useState(false);
+  const queryParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const initialEditor = queryParams ? queryParams.get('editor') === 'true' : false;
+  const initialPreset = (queryParams?.get('view') as CameraPreset) || (initialEditor ? 'top' : 'overview');
+
+  const [isEditorMode, setIsEditorMode] = useState(initialEditor);
   const [isSavingLayout, setIsSavingLayout] = useState(false);
   const [saveSuccessNotice, setSaveSuccessNotice] = useState(false);
 
@@ -151,7 +155,7 @@ export const FarmScene: React.FC<FarmSceneProps> = ({
   const graphicsQuality = 1;
 
   // Camera preset
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('overview');
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>(initialPreset);
 
   // Groundnut underground subsoil toggle
   const [showUndergroundPods, setShowUndergroundPods] = useState(false);
@@ -347,10 +351,31 @@ export const FarmScene: React.FC<FarmSceneProps> = ({
     try {
       const res = await farmApi.resetFarmLayout(farmId);
       setPlacedAssets(res.placed_assets);
+      if (res.plots && res.plots.length > 0) {
+        setPlots(res.plots);
+        if (onPlotsUpdated) onPlotsUpdated(res.plots);
+      }
       setSaveSuccessNotice(true);
       setTimeout(() => setSaveSuccessNotice(false), 3000);
     } catch (err) {
       console.error('Failed to reset layout:', err);
+    }
+  };
+
+  // Auto-arrange fields into collision-free layout
+  const handleAutoArrangeLayout = async () => {
+    if (!farmId) return;
+    try {
+      const res = await farmApi.regenerateFarmLayout(farmId);
+      setPlacedAssets(res.placed_assets);
+      if (res.plots && res.plots.length > 0) {
+        setPlots(res.plots);
+        if (onPlotsUpdated) onPlotsUpdated(res.plots);
+      }
+      setSaveSuccessNotice(true);
+      setTimeout(() => setSaveSuccessNotice(false), 3000);
+    } catch (err) {
+      console.error('Failed to auto-arrange layout:', err);
     }
   };
 
@@ -991,6 +1016,7 @@ export const FarmScene: React.FC<FarmSceneProps> = ({
         onChangeAssets={setPlacedAssets}
         onSaveLayout={handleSaveLayout}
         onResetLayout={handleResetLayout}
+        onAutoArrangeLayout={handleAutoArrangeLayout}
         isSaving={isSavingLayout}
         validationResult={validationResult}
         onSwitchCameraPreset={setCameraPreset}

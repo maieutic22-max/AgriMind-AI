@@ -47,8 +47,14 @@ class FarmField(Base, TimestampMixin):
     row_spacing_m = Column(Numeric(4, 2), nullable=True, default=0.8)
     row_direction_deg = Column(Numeric(6, 2), nullable=True, default=0)
 
+    # Real-world WGS84 GPS boundary strictly for satellite comparison (distinct from Digital Twin local meters)
+    gps_boundary_geojson = Column(JSON, nullable=True)
+    gps_boundary_hash = Column(String(64), nullable=True, index=True)
+    gps_boundary_label = Column(String(255), nullable=True)
+
     farm = relationship("Farm", back_populates="fields")
     irrigation_records = relationship("IrrigationRecord", back_populates="field", cascade="all, delete-orphan", order_by="desc(IrrigationRecord.applied_at)")
+    satellite_scans = relationship("SatelliteScan", back_populates="field", cascade="all, delete-orphan", order_by="desc(SatelliteScan.created_at)")
 
 
 class IrrigationRecord(Base, TimestampMixin):
